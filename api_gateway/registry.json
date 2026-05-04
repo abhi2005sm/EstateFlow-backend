@@ -1,0 +1,12 @@
+{
+  "services": {
+    "auth": {
+      "url": "http://localhost:8001",
+      "routes": ["/auth/register", "/auth/login", "/auth/refresh", "/auth/verify"]
+    },
+    "users": {
+      "url": "http://localhost:8002",
+      "routes": ["/owners", "/tenants", "/users"]
+    }
+  }
+}
