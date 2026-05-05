@@ -18,6 +18,7 @@ class AuthUser(AbstractBaseUser):
         ('owner', 'Owner'),
         ('tenant_owner', 'Tenant Owner'),
         ('tenant_user', 'Tenant User'),
+        ('superadmin', 'Super Admin'),
     )
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
