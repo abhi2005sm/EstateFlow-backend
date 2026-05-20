@@ -1,7 +1,7 @@
 {
   "services": {
     "auth": {
-      "url": "http://auth-service:8001",
+      "url": "https://estateflow-auth-service.onrender.com",
       "routes": [
         "/auth/register/",
         "/auth/login/",
@@ -11,7 +11,7 @@
       ]
     },
     "users": {
-      "url": "http://user-service:8002",
+      "url": "https://estateflow-user-service.onrender.com",
       "routes": [
         "/super-admin/stats/",
         "/owners/",
