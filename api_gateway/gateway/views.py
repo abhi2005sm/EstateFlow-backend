@@ -108,8 +108,6 @@ import os
 from django.http import JsonResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 
-
-# Load Registry dynamically
 REGISTRY_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)),
     'registry.json'
@@ -122,35 +120,27 @@ def load_registry():
 
 
 def verify_token(token, auth_service_url):
-    """Pings Auth Service to validate the JWT"""
-
     if not token:
         return False
 
     verify_url = f"{auth_service_url}/auth/verify/"
 
-    print("\n===== VERIFY TOKEN =====")
-    print("VERIFY URL:", verify_url)
-
     try:
         response = requests.post(
             verify_url,
             json={"token": token},
-            timeout=5
+            timeout=10
         )
-
-        print("VERIFY STATUS:", response.status_code)
 
         return response.status_code == 200
 
-    except requests.RequestException as e:
-        print("VERIFY ERROR:", str(e))
+    except Exception as e:
+        print("TOKEN VERIFY ERROR:", str(e))
         return False
 
 
 @csrf_exempt
 def proxy_view(request, path):
-    """Dynamic entry point for all API requests"""
 
     print("\n===================================")
     print("NEW REQUEST RECEIVED")
@@ -159,8 +149,7 @@ def proxy_view(request, path):
 
     services_registry = load_registry()
 
-    print("REGISTRY LOADED:")
-    print(json.dumps(services_registry, indent=2))
+    print("REGISTRY:", services_registry)
 
     full_path = f"/{path}"
 
@@ -172,21 +161,17 @@ def proxy_view(request, path):
     selected_service = None
     service_name_key = None
 
-    # FIND TARGET SERVICE
     for name, info in services_registry.items():
-
-        print(f"\nCHECKING SERVICE: {name}")
 
         for route in info['routes']:
 
-            print("MATCHING ROUTE:", route)
-
             if full_path.startswith(route):
+
                 selected_service = info
                 service_name_key = name
 
-                print("MATCH FOUND")
-                print("SERVICE:", name)
+                print("MATCHED SERVICE:", name)
+                print("MATCHED ROUTE:", route)
 
                 break
 
@@ -195,75 +180,70 @@ def proxy_view(request, path):
 
     if not selected_service:
         print("NO SERVICE MATCHED")
-
         return JsonResponse(
             {'error': 'Service not found'},
             status=404
         )
 
-    print("\nSELECTED SERVICE:")
-    print(selected_service)
-
-    # TOKEN VALIDATION
+    # AUTH CHECK
     if service_name_key != 'auth':
-
-        print("\nTOKEN VERIFICATION REQUIRED")
 
         token = request.COOKIES.get('access_token')
 
         if not token:
+
             auth_header = request.headers.get('Authorization', '')
 
             if auth_header.startswith('Bearer '):
                 token = auth_header.split(' ')[1]
 
-        if not verify_token(
+        auth_valid = verify_token(
             token,
             services_registry['auth']['url']
-        ):
-            print("TOKEN INVALID")
+        )
 
+        print("TOKEN VALID:", auth_valid)
+
+        if not auth_valid:
             return JsonResponse(
-                {'error': 'Unauthorized or Invalid Token'},
+                {'error': 'Unauthorized'},
                 status=401
             )
 
-    # TARGET URL
     target_url = f"{selected_service['url']}{full_path}"
 
-    print("\nTARGET URL:")
-    print(target_url)
+    print("TARGET URL:", target_url)
 
     try:
 
-        # REMOVE HOST + COOKIE HEADERS
-        forward_headers = {
-            k: v for k, v in request.headers.items()
-            if k.lower() not in ['host', 'cookie']
-        }
+        headers = {}
 
-        print("\nFORWARDING HEADERS:")
-        print(forward_headers)
+        for key, value in request.headers.items():
 
-        # FORWARD REQUEST
+            key_lower = key.lower()
+
+            if key_lower not in [
+                'host',
+                'content-length'
+            ]:
+                headers[key] = value
+
+        print("FORWARD HEADERS:", headers)
+
         response = requests.request(
             method=request.method,
             url=target_url,
-            headers=forward_headers,
+            headers=headers,
+            data=request.body,
+            params=request.GET,
             cookies=request.COOKIES,
-            params=request.GET.dict(),
-            data=request.body if request.body else None,
-            timeout=20
+            timeout=30
         )
 
-        print("\nSERVICE RESPONSE STATUS:")
-        print(response.status_code)
-
-        print("\nSERVICE RESPONSE TEXT:")
-        print(response.text)
+        print("SERVICE RESPONSE STATUS:", response.status_code)
 
         django_response = HttpResponse(
-            response.content,
+            content=response.content,
             status=response.status_code,
             content_type=response.headers.get(
                 'Content-Type',
@@ -274,31 +254,22 @@ def proxy_view(request, path):
         # FORWARD COOKIES
         for cookie in response.cookies:
 
-            print("\nFORWARDING COOKIE:")
-            print(cookie.name)
-
-            age = 86400 if cookie.name == 'refresh_token' else 3600
-
             django_response.set_cookie(
                 key=cookie.name,
                 value=cookie.value,
                 httponly=True,
-                secure=False,
-                samesite='Lax',
-                max_age=age,
+                secure=True,
+                samesite='None',
                 path='/'
             )
 
-        print("\nREQUEST COMPLETED SUCCESSFULLY")
-
         return django_response
 
-    except requests.RequestException as e:
+    except Exception as e:
 
-        print("\nREQUEST ERROR:")
-        print(str(e))
+        print("GATEWAY ERROR:", str(e))
 
         return JsonResponse(
-            {'error': f'Internal service error: {str(e)}'},
-            status=503
+            {'error': str(e)},
+            status=500
         )
