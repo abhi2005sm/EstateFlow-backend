@@ -1,0 +1,29 @@
+
+
+services:
+  api_gateway:
+    build: ./api_gateway
+    container_name: estatia-gateway
+    ports:
+      - "8000:8000"
+    command: python manage.py runserver 0.0.0.0:8000
+    volumes:
+      - ./api_gateway:/app
+
+  auth_service:
+    build: ./auth_service
+    container_name: auth-service
+    ports:
+      - "8001:8001"
+    command: python manage.py runserver 0.0.0.0:8001
+    volumes:
+      - ./auth_service:/app
+
+  user_service:
+    build: ./user_service
+    container_name: user-service
+    ports:
+      - "8002:8002"
+    command: python manage.py runserver 0.0.0.0:8002
+    volumes:
+      - ./user_service:/app

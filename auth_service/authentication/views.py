@@ -1,30 +1,235 @@
-# from rest_framework import generics, status
-# from rest_framework.response import Response
-# from rest_framework.permissions import AllowAny
-# from rest_framework_simplejwt.views import TokenObtainPairView
-# from .serializers import RegisterSerializer, CustomTokenObtainPairSerializer
-
-# class RegisterView(generics.CreateAPIView):
-#     queryset = AuthUser.objects.all()
-#     permission_classes = (AllowAny,)
-#     serializer_class = RegisterSerializer
-
-# class CustomTokenObtainPairView(TokenObtainPairView):
-#     serializer_class = CustomTokenObtainPairSerializer
-
-
-from rest_framework import generics, status
+from rest_framework import status, permissions
 from rest_framework.response import Response
-from rest_framework.permissions import AllowAny
+from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.tokens import UntypedToken
+from django.core.mail import send_mail
+import random
+import string
+import requests
 
-from .models import AuthUser  # <--- THIS WAS MISSING!
-from .serializers import RegisterSerializer, CustomTokenObtainPairSerializer
+from .models import AuthUser
+from .serializers import CustomTokenObtainPairSerializer, ChangePasswordSerializer
 
-class RegisterView(generics.CreateAPIView):
-    queryset = AuthUser.objects.all()
-    permission_classes = (AllowAny,)
-    serializer_class = RegisterSerializer
+class IsSuperAdmin(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and request.user.role == 'superadmin')
+
+class IsOwner(permissions.BasePermission):
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and request.user.role == 'owner')
+
+# API Gateway uses this to silently verify tokens
+class VerifyTokenView(APIView):
+    permission_classes = [permissions.AllowAny]
+    def post(self, request):
+        token = request.data.get("token")
+        if not token:
+            return Response({"error": "No token"}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            UntypedToken(token)
+            return Response({"message": "Valid"}, status=status.HTTP_200_OK)
+        except Exception:
+            return Response({"error": "Invalid"}, status=status.HTTP_401_UNAUTHORIZED)
+
+
+class RegisterView(APIView):
+    permission_classes = [IsSuperAdmin] 
+
+    def post(self, request):
+        email = request.data.get('email')
+        if AuthUser.objects.filter(email=email).exists():
+            return Response({"error": "User with this email already exists"}, status=status.HTTP_400_BAD_REQUEST)
+
+        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+        auth_user = AuthUser.objects.create_user(email=email, password=password, role='owner')
+
+        profile_data = {
+            "owner_id": auth_user.id, 
+            "email": email,
+            "name": request.data.get("name"),
+            "phone_number": request.data.get("phone_number"),
+            "area_name": request.data.get("area_name"),
+            "city": request.data.get("city"),
+            "state": request.data.get("state"),
+            "zip_code": request.data.get("zip_code")
+        }
+        
+        try:
+            token = request.COOKIES.get('access_token')
+            headers = {'Authorization': f'Bearer {token}'}
+            
+            user_service_response = requests.post('http://user-service:8002/users/owners/', json=profile_data, headers=headers, timeout=5)
+            
+            try:
+                owner_response_data = user_service_response.json()
+            except ValueError:
+                owner_response_data = {"error": "User Service Crashed", "details": user_service_response.text[:200]}
+
+            if user_service_response.status_code != 201:
+                if auth_user.id is not None:
+                    auth_user.delete()
+                return Response(owner_response_data, status=user_service_response.status_code)
+
+        except requests.RequestException:
+            if auth_user.id is not None:
+                auth_user.delete()
+            return Response({"error": "Failed to sync with User Service"}, status=503)
+
+        # --- NEW CUSTOM OWNER EMAIL ---
+        try:
+            owner_message = f"""Welcome to Estatia!
+
+Your property management account has been created successfully. We are thrilled to have you on board!
+
+Here are your secure login credentials:
+Login URL: http://localhost:3000/login
+Email: {email}
+Temporary Password: {password}
+
+For security purposes, please log in and change your password immediately.
+
+Best Regards,
+The Estatia Team
+"""
+            send_mail(
+                subject='Welcome to Estatia - Your Owner Account',
+                message=owner_message,
+                from_email='rahulrudhand2003@gmail.com', # <-- Update this later
+                recipient_list=[email],
+                fail_silently=False,
+            )
+        except Exception as e:
+            print(f"Failed to send email: {e}") 
+
+        owner_response_data['generated_password'] = password
+        owner_response_data['message'] = "Owner added successfully"
+
+        return Response(owner_response_data, status=status.HTTP_201_CREATED)
+
+
+class RegisterTenantView(APIView):
+    permission_classes = [IsOwner] 
+
+    def post(self, request):
+        email = request.data.get('email')
+        if AuthUser.objects.filter(email=email).exists():
+            return Response({"error": "User with this email already exists"}, status=status.HTTP_400_BAD_REQUEST)
+
+        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+        auth_user = AuthUser.objects.create_user(email=email, password=password, role='tenant')
+
+        profile_data = {
+            "tenant_id": auth_user.id,
+            "email": email,
+            "name": request.data.get("name"),
+            "phone_number": request.data.get("phone_number"),
+            "unit_code": request.data.get("unit_code"), 
+            "tenant_type": request.data.get("tenant_type", "Family"),
+            "male_count": request.data.get("male_count", 0),
+            "female_count": request.data.get("female_count", 0),
+            "adult_count": request.data.get("adult_count", 0),
+            "children_count": request.data.get("children_count", 0),
+            "dietary_preference": request.data.get("dietary_preference", "Any"),
+            "pet_details": request.data.get("pet_details", "None"),
+            "occupancy_type": request.data.get("occupancy_type", "Rent")
+        }
+        
+        try:
+            token = request.COOKIES.get('access_token')
+            headers = {'Authorization': f'Bearer {token}'}
+            
+            response = requests.post('http://user-service:8002/users/tenants/', json=profile_data, headers=headers, timeout=5)
+            
+            try:
+                tenant_response_data = response.json()
+            except ValueError:
+                tenant_response_data = {"error": "User Service Crashed", "details": response.text[:200]}
+
+            if response.status_code != 201:
+                if auth_user.id is not None:
+                    auth_user.delete()
+                return Response(tenant_response_data, status=response.status_code)
+                
+        except requests.RequestException:
+            if auth_user.id is not None:
+                auth_user.delete()
+            return Response({"error": "Failed to sync with User Service"}, status=503)
+
+        # --- NEW CUSTOM TENANT EMAIL ---
+        try:
+            tenant_name = request.data.get('name', 'Resident')
+            owner_name = request.data.get('owner_name', 'Your Property Management')
+            building_name = request.data.get('building_name', 'our building')
+
+            tenant_message = f"""Hello {tenant_name},
+
+We are so happy to welcome you to {building_name}! We hope you will take good care of the building and truly enjoy your time here.
+
+To help you manage your rent and requests, we have set up a tenant portal for you. Here are your credentials:
+
+Login URL: http://localhost:3000/login
+Email: {email}
+Temporary Password: {password}
+
+Please make sure to log in and change your password as soon as possible. 
+
+Thank you,
+{owner_name}
+"""
+            send_mail(
+                subject=f'Welcome to {building_name} - Your Tenant Portal',
+                message=tenant_message,
+                from_email='rahulrudhand2003@gmail.com', # <-- Update this later
+                recipient_list=[email],
+                fail_silently=False,
+            )
+        except Exception as e:
+            print(f"Failed to send email: {e}") 
+
+        tenant_response_data['generated_password'] = password
+        tenant_response_data['message'] = "Tenant created successfully"
+
+        return Response(tenant_response_data, status=status.HTTP_201_CREATED)
+
 
 class CustomTokenObtainPairView(TokenObtainPairView):
     serializer_class = CustomTokenObtainPairSerializer
+
+    def post(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        
+        access_token = str(serializer.validated_data.get('access'))
+        refresh_token = str(serializer.validated_data.get('refresh'))
+        user_role = serializer.user.role  
+
+        res = Response({'message': 'Login successful', 'role': user_role}, status=status.HTTP_200_OK)
+
+        res.set_cookie(key='access_token', value=access_token, httponly=True, secure=False, samesite='Lax', max_age=3600, path='/')
+        res.set_cookie(key='refresh_token', value=refresh_token, httponly=True, secure=False, samesite='Lax', max_age=86400, path='/')
+        
+        return res
+
+class LogoutView(APIView):
+    permission_classes = [permissions.AllowAny]
+    def post(self, request):
+        response = Response({"message": "Logged out"}, status=status.HTTP_200_OK)
+        response.delete_cookie('access_token', path='/', samesite='Lax')
+        response.delete_cookie('refresh_token', path='/', samesite='Lax')
+        return response
+
+class ChangePasswordView(APIView):
+    permission_classes = [permissions.IsAuthenticated] 
+    def post(self, request, *args, **kwargs):
+        user = request.user
+        serializer = ChangePasswordSerializer(data=request.data)
+
+        if serializer.is_valid():
+            if not user.check_password(serializer.validated_data.get("old_password")):
+                return Response({"error": "Wrong old password."}, status=status.HTTP_400_BAD_REQUEST)
+            user.set_password(serializer.validated_data.get("new_password"))
+            user.save()
+            return Response({"message": "Password updated successfully"}, status=status.HTTP_200_OK)
+            
+        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)

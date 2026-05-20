@@ -1,43 +1,3 @@
-# import os
-# SECRET_KEY = 'django-insecure-super-secret-key-for-local-dev-only'
-# from datetime import timedelta
-# from dotenv import load_dotenv
-
-# load_dotenv()
-
-# # Add to INSTALLED_APPS
-# INSTALLED_APPS = [
-#     'django.contrib.auth',
-#     'django.contrib.contenttypes',
-#     'rest_framework',
-#     'rest_framework_simplejwt',
-#     'authentication',
-# ]
-
-# AUTH_USER_MODEL = 'authentication.AuthUser'
-
-# REST_FRAMEWORK = {
-#     'DEFAULT_AUTHENTICATION_CLASSES': (
-#         'rest_framework_simplejwt.authentication.JWTAuthentication',
-#     )
-# }
-
-# SIMPLE_JWT = {
-#     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
-#     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
-#     'SIGNING_KEY': os.getenv('JWT_SECRET_KEY', 'your-super-secret-key'),
-#     'AUTH_HEADER_TYPES': ('Bearer',),
-# }
-
-# # Database (PostgreSQL example, fallback to SQLite)
-# DATABASES = {
-#     'default': {
-#         'ENGINE': 'django.db.backends.sqlite3',
-#         'NAME': 'db.sqlite3',
-#     }
-# }
-
-
 import os
 from pathlib import Path
 from datetime import timedelta
@@ -45,19 +5,15 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-# Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# SECURITY WARNING: keep the secret key used in production secret!
 SECRET_KEY = 'django-insecure-super-secret-key-for-local-dev-only'
 
-# SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = ['*']
+# THE FIX: Added container names to ALLOWED_HOSTS for Docker DNS resolution
+ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'auth_service', 'api_gateway', '.ngrok-free.dev', '*']
 
-
-# Application definition
 INSTALLED_APPS = [
     'django.contrib.admin',
     'django.contrib.auth',
@@ -69,12 +25,14 @@ INSTALLED_APPS = [
     # Third-Party Apps
     'rest_framework',
     'rest_framework_simplejwt',
+    'corsheaders', 
     
     # Local Apps
     'authentication',
 ]
 
 MIDDLEWARE = [
+    'corsheaders.middleware.CorsMiddleware', # Must be at the top
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -83,6 +41,27 @@ MIDDLEWARE = [
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
+
+# --- PROPER CORS & COOKIE CONFIGURATION ---
+CORS_ALLOW_CREDENTIALS = True 
+
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "https://gallantly-financial-ahead.ngrok-free.dev",
+]
+
+CSRF_TRUSTED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "https://gallantly-financial-ahead.ngrok-free.dev",
+]
+
+# Cookie Security Flags (Adjusted for local proxy + ngrok)
+SESSION_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SECURE = False  # Set to True only when testing pure HTTPS ngrok
+CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_COOKIE_SECURE = False
 
 ROOT_URLCONF = 'core.urls'
 
@@ -104,8 +83,6 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core.wsgi.application'
 
-
-# Database
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
@@ -113,55 +90,49 @@ DATABASES = {
     }
 }
 
-
-# Password validation
 AUTH_PASSWORD_VALIDATORS = [
-    {
-        'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator',
-    },
-    {
-        'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator',
-    },
+    {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
+    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
-
-# Internationalization
 LANGUAGE_CODE = 'en-us'
 TIME_ZONE = 'UTC'
 USE_I18N = True
 USE_TZ = True
-
-
-# Static files (CSS, JavaScript, Images)
 STATIC_URL = 'static/'
-
-# Default primary key field type
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ==========================================
 # CUSTOM MICROSERVICE CONFIGURATION
 # ==========================================
 
-# 1. Custom User Model
 AUTH_USER_MODEL = 'authentication.AuthUser'
 
-# 2. Django REST Framework Settings
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
-        'rest_framework_simplejwt.authentication.JWTAuthentication',
-    )
+        'authentication.authenticate.CookieJWTAuthentication',
+    ),
 }
 
-# 3. SimpleJWT Settings
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
+    # Must match perfectly across all services
     'SIGNING_KEY': os.getenv('JWT_SECRET_KEY', 'shared-secret-key-123'),
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
+
+# --- EMAIL CONFIGURATION ---
+# Use the SMTP backend to send real emails
+EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST = 'smtp.gmail.com'
+EMAIL_PORT = 587
+EMAIL_USE_TLS = True
+
+# Put your actual Gmail address here
+EMAIL_HOST_USER = 'rahulrudhand2003@gmail.com' 
+
+# Put the 16-character App Password here (no spaces)
+EMAIL_HOST_PASSWORD = 'veeu wujf oprv kkwf'

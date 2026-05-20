@@ -1,29 +1,40 @@
+# from rest_framework import serializers
+# from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+# from .models import AuthUser
+
+# class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
+#     @classmethod
+#     def get_token(cls, user):
+#         token = super().get_token(user)
+
+#         # THIS IS THE MISSING MAGIC!
+#         # We explicitly stamp the identity details into the JWT payload
+#         # so the User Service knows EXACTLY who is making the request.
+#         token['email'] = user.email
+#         token['role'] = user.role
+#         token['tenant_id'] = user.tenant_id
+
+#         return token
+
+# class ChangePasswordSerializer(serializers.Serializer):
+#     old_password = serializers.CharField(required=True)
+#     new_password = serializers.CharField(required=True)
+
 from rest_framework import serializers
-from .models import AuthUser
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
-
-class RegisterSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True)
-
-    class Meta:
-        model = AuthUser
-        fields = ('id', 'email', 'password', 'role', 'tenant_id')
-
-    def create(self, validated_data):
-        user = AuthUser.objects.create_user(
-            email=validated_data['email'],
-            password=validated_data['password'],
-            role=validated_data.get('role', 'tenant_user'),
-            tenant_id=validated_data.get('tenant_id', None)
-        )
-        return user
+from .models import AuthUser
 
 class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
     @classmethod
     def get_token(cls, user):
         token = super().get_token(user)
-        # Add custom claims
+
+        # We explicitly stamp the identity details into the JWT payload
         token['email'] = user.email
         token['role'] = user.role
-        token['tenant_id'] = str(user.tenant_id) if user.tenant_id else None
+
         return token
+
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(required=True)
+    new_password = serializers.CharField(required=True)

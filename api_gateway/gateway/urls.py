@@ -1,7 +1,9 @@
-from django.urls import re_path
-from .views import proxy_view
+from django.contrib import admin
+from django.urls import path, re_path
+from gateway.views import proxy_view
 
 urlpatterns = [
-    # Catch everything and pass it as a 'path' variable to the proxy_view
-    re_path(r'^(?P<path>.*)$', proxy_view),
+    path('admin/', admin.site.urls),
+    # This regex catches absolutely every URL and forwards it to your proxy_view
+    re_path(r'^(?P<path>.*)$', proxy_view), 
 ]

@@ -3,6 +3,6 @@ from django.urls import path, include
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    # This routes requests to your users app
-    path('', include('users.urls')), 
+    # This tells the User Service to forward all /users/ requests to the file we just made
+    path('users/', include('users.urls')), 
 ]

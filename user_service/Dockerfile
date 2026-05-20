@@ -1,11 +1,13 @@
 FROM python:3.10-slim
 
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
-# Expose port (will be overridden in docker-compose)
-EXPOSE 8000 
 
-CMD ["gunicorn", "core.wsgi:application", "--bind", "0.0.0.0:8000"]
+EXPOSE 8002
+CMD ["python", "manage.py", "runserver", "0.0.0.0:8002"]

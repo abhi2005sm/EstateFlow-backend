@@ -1,16 +1,17 @@
 {
   "services": {
     "auth": {
-      "url": "http://localhost:8001",
+      "url": "http://auth-service:8001",
       "routes": [
         "/auth/register/",
         "/auth/login/",
         "/auth/refresh/",
+        "/auth/",
         "/auth/verify/"
       ]
     },
     "users": {
-      "url": "http://localhost:8002",
+      "url": "http://user-service:8002",
       "routes": [
         "/super-admin/stats/",
         "/owners/",
