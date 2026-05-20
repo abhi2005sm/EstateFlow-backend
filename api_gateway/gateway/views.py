@@ -120,12 +120,14 @@ def load_registry():
 
 
 def verify_token(token, auth_service_url):
+
     if not token:
         return False
 
     verify_url = f"{auth_service_url}/auth/verify/"
 
     try:
+
         response = requests.post(
             verify_url,
             json={"token": token},
@@ -135,6 +137,7 @@ def verify_token(token, auth_service_url):
         return response.status_code == 200
 
     except Exception as e:
+
         print("TOKEN VERIFY ERROR:", str(e))
         return False
 
@@ -179,7 +182,9 @@ def proxy_view(request, path):
             break
 
     if not selected_service:
+
         print("NO SERVICE MATCHED")
+
         return JsonResponse(
             {'error': 'Service not found'},
             status=404
@@ -205,6 +210,7 @@ def proxy_view(request, path):
         print("TOKEN VALID:", auth_valid)
 
         if not auth_valid:
+
             return JsonResponse(
                 {'error': 'Unauthorized'},
                 status=401
@@ -222,9 +228,11 @@ def proxy_view(request, path):
 
             key_lower = key.lower()
 
+            # REMOVE PROBLEMATIC HEADERS
             if key_lower not in [
                 'host',
-                'content-length'
+                'content-length',
+                'accept-encoding'
             ]:
                 headers[key] = value
 
@@ -243,7 +251,7 @@ def proxy_view(request, path):
         print("SERVICE RESPONSE STATUS:", response.status_code)
 
         django_response = HttpResponse(
-            content=response.content,
+            content=response.text,
             status=response.status_code,
             content_type=response.headers.get(
                 'Content-Type',
