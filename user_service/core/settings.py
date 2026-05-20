@@ -1,16 +1,29 @@
 import os
 from pathlib import Path
 from dotenv import load_dotenv
+import dj_database_url
 
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-user-service-secret-key'
-DEBUG = True
+# ==========================================
+# SECURITY
+# ==========================================
 
-# THE FIX: Added container names to ALLOWED_HOSTS
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'user_service', 'api_gateway', 'auth_service', '*']
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
+
+DEBUG = os.getenv("DEBUG", "False") == "True"
+
+# OLD:
+# ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'user_service', 'api_gateway', 'auth_service', '*']
+
+# NEW:
+ALLOWED_HOSTS = ['*']
+
+# ==========================================
+# APPS
+# ==========================================
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -19,18 +32,23 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    
-    # Third-Party Apps
+
+    # Third-party
     'rest_framework',
     'rest_framework_simplejwt',
-    'corsheaders', 
-    
-    # Local Apps
+    'corsheaders',
+
+    # Local
     'users',
 ]
 
+# ==========================================
+# MIDDLEWARE
+# ==========================================
+
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware', 
+    'corsheaders.middleware.CorsMiddleware',
+
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -40,24 +58,55 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-CORS_ALLOW_CREDENTIALS = True 
+# ==========================================
+# CORS
+# ==========================================
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "https://gallantly-financial-ahead.ngrok-free.dev",
-]
+CORS_ALLOW_CREDENTIALS = True
 
+# OLD:
+# CORS_ALLOWED_ORIGINS = [
+#     "http://localhost:3000",
+# ]
+
+# TEMP FOR DEPLOYMENT:
+CORS_ALLOW_ALL_ORIGINS = True
+
+# OLD:
+# CSRF_TRUSTED_ORIGINS = [
+#     "http://localhost:3000",
+# ]
+
+# NEW:
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "https://gallantly-financial-ahead.ngrok-free.dev",
+    "https://*.onrender.com",
+    "https://*.vercel.app",
 ]
 
-SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = False
-CSRF_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SECURE = False
+# ==========================================
+# COOKIE SECURITY
+# ==========================================
+
+# OLD:
+# SESSION_COOKIE_SAMESITE = "Lax"
+# SESSION_COOKIE_SECURE = False
+# CSRF_COOKIE_SAMESITE = "Lax"
+# CSRF_COOKIE_SECURE = False
+
+# NEW:
+SESSION_COOKIE_SAMESITE = "None"
+SESSION_COOKIE_SECURE = True
+
+CSRF_COOKIE_SAMESITE = "None"
+CSRF_COOKIE_SECURE = True
+
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# ==========================================
+# URLS
+# ==========================================
 
 ROOT_URLCONF = 'core.urls'
 
@@ -79,12 +128,19 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core.wsgi.application'
 
+# ==========================================
+# DATABASE
+# ==========================================
+
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.parse(
+        os.getenv("DATABASE_URL")
+    )
 }
+
+# ==========================================
+# PASSWORD VALIDATION
+# ==========================================
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
@@ -93,15 +149,30 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
+# ==========================================
+# INTERNATIONALIZATION
+# ==========================================
+
 LANGUAGE_CODE = 'en-us'
+
 TIME_ZONE = 'UTC'
+
 USE_I18N = True
+
 USE_TZ = True
+
+# ==========================================
+# STATIC FILES
+# ==========================================
+
 STATIC_URL = 'static/'
+
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ==========================================
-# CUSTOM MICROSERVICE CONFIGURATION
+# REST FRAMEWORK
 # ==========================================
 
 REST_FRAMEWORK = {
@@ -110,8 +181,15 @@ REST_FRAMEWORK = {
     )
 }
 
+# ==========================================
+# JWT
+# ==========================================
+
 SIMPLE_JWT = {
-    # CRITICAL: This must be identical to the Auth Service key
-    'SIGNING_KEY': os.getenv('JWT_SECRET_KEY', 'shared-secret-key-123'),
+    'SIGNING_KEY': os.getenv(
+        'JWT_SECRET_KEY',
+        'shared-secret-key-123'
+    ),
+
     'AUTH_HEADER_TYPES': ('Bearer',),
 }

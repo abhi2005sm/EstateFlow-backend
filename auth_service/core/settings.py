@@ -2,17 +2,29 @@ import os
 from pathlib import Path
 from datetime import timedelta
 from dotenv import load_dotenv
+import dj_database_url
 
 load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-super-secret-key-for-local-dev-only'
+# ==========================================
+# SECURITY
+# ==========================================
 
-DEBUG = True
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
-# THE FIX: Added container names to ALLOWED_HOSTS for Docker DNS resolution
-ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'auth_service', 'api_gateway', '.ngrok-free.dev', '*']
+DEBUG = os.getenv("DEBUG", "False") == "True"
+
+# OLD:
+# ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'auth_service', 'api_gateway', '.ngrok-free.dev', '*']
+
+# NEW:
+ALLOWED_HOSTS = ['*']
+
+# ==========================================
+# APPLICATIONS
+# ==========================================
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -21,18 +33,23 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-    
-    # Third-Party Apps
+
+    # Third-party
     'rest_framework',
     'rest_framework_simplejwt',
-    'corsheaders', 
-    
-    # Local Apps
+    'corsheaders',
+
+    # Local
     'authentication',
 ]
 
+# ==========================================
+# MIDDLEWARE
+# ==========================================
+
 MIDDLEWARE = [
-    'corsheaders.middleware.CorsMiddleware', # Must be at the top
+    'corsheaders.middleware.CorsMiddleware',
+
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -42,26 +59,59 @@ MIDDLEWARE = [
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
 ]
 
-# --- PROPER CORS & COOKIE CONFIGURATION ---
-CORS_ALLOW_CREDENTIALS = True 
+# ==========================================
+# CORS & CSRF
+# ==========================================
 
-CORS_ALLOWED_ORIGINS = [
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-    "https://gallantly-financial-ahead.ngrok-free.dev",
-]
+CORS_ALLOW_CREDENTIALS = True
 
+# OLD:
+# CORS_ALLOWED_ORIGINS = [
+#     "http://localhost:3000",
+#     "http://127.0.0.1:3000",
+#     "https://gallantly-financial-ahead.ngrok-free.dev",
+# ]
+
+# TEMP FOR DEPLOYMENT:
+CORS_ALLOW_ALL_ORIGINS = True
+
+# OLD:
+# CSRF_TRUSTED_ORIGINS = [
+#     "http://localhost:3000",
+#     "http://127.0.0.1:3000",
+#     "https://gallantly-financial-ahead.ngrok-free.dev",
+# ]
+
+# NEW:
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "https://gallantly-financial-ahead.ngrok-free.dev",
+    "https://*.onrender.com",
+    "https://*.vercel.app",
 ]
 
-# Cookie Security Flags (Adjusted for local proxy + ngrok)
-SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = False  # Set to True only when testing pure HTTPS ngrok
-CSRF_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SECURE = False
+# ==========================================
+# COOKIE SECURITY
+# ==========================================
+
+# OLD:
+# SESSION_COOKIE_SAMESITE = "None"
+# SESSION_COOKIE_SECURE = True
+# CSRF_COOKIE_SAMESITE = "None"
+# CSRF_COOKIE_SECURE = True
+
+# KEEP THESE FOR PRODUCTION:
+SESSION_COOKIE_SAMESITE = "None"
+SESSION_COOKIE_SECURE = True
+
+CSRF_COOKIE_SAMESITE = "None"
+CSRF_COOKIE_SECURE = True
+
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# ==========================================
+# URLS
+# ==========================================
 
 ROOT_URLCONF = 'core.urls'
 
@@ -83,12 +133,19 @@ TEMPLATES = [
 
 WSGI_APPLICATION = 'core.wsgi.application'
 
+# ==========================================
+# DATABASE
+# ==========================================
+
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': dj_database_url.parse(
+        os.getenv("DATABASE_URL")
+    )
 }
+
+# ==========================================
+# PASSWORD VALIDATORS
+# ==========================================
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
@@ -97,18 +154,37 @@ AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
 ]
 
+# ==========================================
+# INTERNATIONALIZATION
+# ==========================================
+
 LANGUAGE_CODE = 'en-us'
+
 TIME_ZONE = 'UTC'
+
 USE_I18N = True
+
 USE_TZ = True
+
+# ==========================================
+# STATIC FILES
+# ==========================================
+
 STATIC_URL = 'static/'
+
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ==========================================
-# CUSTOM MICROSERVICE CONFIGURATION
+# AUTH USER MODEL
 # ==========================================
 
 AUTH_USER_MODEL = 'authentication.AuthUser'
+
+# ==========================================
+# REST FRAMEWORK
+# ==========================================
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
@@ -116,23 +192,34 @@ REST_FRAMEWORK = {
     ),
 }
 
+# ==========================================
+# JWT
+# ==========================================
+
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
-    # Must match perfectly across all services
-    'SIGNING_KEY': os.getenv('JWT_SECRET_KEY', 'shared-secret-key-123'),
+
+    'SIGNING_KEY': os.getenv(
+        'JWT_SECRET_KEY',
+        'shared-secret-key-123'
+    ),
+
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
-# --- EMAIL CONFIGURATION ---
-# Use the SMTP backend to send real emails
+# ==========================================
+# EMAIL
+# ==========================================
+
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
+
 EMAIL_HOST = 'smtp.gmail.com'
+
 EMAIL_PORT = 587
+
 EMAIL_USE_TLS = True
 
-# Put your actual Gmail address here
-EMAIL_HOST_USER = 'rahulrudhand2003@gmail.com' 
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER")
 
-# Put the 16-character App Password here (no spaces)
-EMAIL_HOST_PASSWORD = 'veeu wujf oprv kkwf'
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")

@@ -1,5 +1,3 @@
-
-
 services:
   api_gateway:
     build: ./api_gateway
@@ -9,6 +7,8 @@ services:
     command: python manage.py runserver 0.0.0.0:8000
     volumes:
       - ./api_gateway:/app
+    env_file:
+      - .env
 
   auth_service:
     build: ./auth_service
@@ -18,6 +18,8 @@ services:
     command: python manage.py runserver 0.0.0.0:8001
     volumes:
       - ./auth_service:/app
+    env_file:
+      - .env
 
   user_service:
     build: ./user_service
@@ -27,3 +29,5 @@ services:
     command: python manage.py runserver 0.0.0.0:8002
     volumes:
       - ./user_service:/app
+    env_file:
+      - .env

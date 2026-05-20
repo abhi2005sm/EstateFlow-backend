@@ -12,3 +12,6 @@
 # IDEs
 .vscode/
 .idea/
+
+# Static files
+staticfiles/
