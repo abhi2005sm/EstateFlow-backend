@@ -129,12 +129,22 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 
+# AUTH_SERVICE_URL = os.getenv(
+#     "AUTH_SERVICE_URL",
+#     "http://auth-service:8001"
+# )
+
+# USER_SERVICE_URL = os.getenv(
+#     "USER_SERVICE_URL",
+#     "http://user-service:8002"
+# )
+
 AUTH_SERVICE_URL = os.getenv(
     "AUTH_SERVICE_URL",
-    "http://auth-service:8001"
+    "https://estateflow-auth-service.onrender.com"
 )
 
 USER_SERVICE_URL = os.getenv(
     "USER_SERVICE_URL",
-    "http://user-service:8002"
+    "https://estateflow-user-service.onrender.com"
 )
