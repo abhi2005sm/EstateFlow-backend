@@ -2,12 +2,45 @@ from rest_framework import serializers
 from .models import Owner, Building, Tenant, Unit, Payment
 from .models import MaintenanceRequest
 
+# class OwnerSerializer(serializers.ModelSerializer):
+#     owner_id = serializers.IntegerField() 
+#     owner_code = serializers.CharField(read_only=True) 
+#     class Meta:
+#         model = Owner
+#         fields = '__all__'
+
 class OwnerSerializer(serializers.ModelSerializer):
-    owner_id = serializers.IntegerField() 
-    owner_code = serializers.CharField(read_only=True) 
+
+    owner_id = serializers.IntegerField(required=True)
+
+    owner_code = serializers.CharField(read_only=True)
+
     class Meta:
         model = Owner
-        fields = '__all__'
+
+        fields = [
+            'owner_id',
+            'owner_code',
+            'name',
+            'email',
+            'phone_number',
+            'area_name',
+            'city',
+            'state',
+            'zip_code',
+            'is_active',
+            'is_active_subscriber',
+            'subscription_start_date',
+            'subscription_end_date'
+        ]
+
+        read_only_fields = [
+            'owner_code',
+            'is_active',
+            'is_active_subscriber',
+            'subscription_start_date',
+            'subscription_end_date'
+        ]
 
 class TenantSerializer(serializers.ModelSerializer):
     tenant_id = serializers.IntegerField() 

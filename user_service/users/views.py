@@ -108,20 +108,56 @@ class SuperAdminDashboardView(APIView):
 # OWNER & PROPERTY VIEWS
 # ==========================================
 
+# class OwnerListCreateView(generics.ListCreateAPIView):
+#     serializer_class = OwnerSerializer
+#     permission_classes = [IsAuthenticated]
+
+#     def get_queryset(self):
+#         if self.request.user.role != 'superadmin':
+#             raise PermissionDenied("Only superadmins can access owners registry.")
+#         return Owner.objects.all()
+
+#     def perform_create(self, serializer):
+#         if self.request.user.role != 'superadmin':
+#             raise PermissionDenied("Only superadmins can create new owner records.")
+#         serializer.save()
 class OwnerListCreateView(generics.ListCreateAPIView):
+
     serializer_class = OwnerSerializer
+
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+
         if self.request.user.role != 'superadmin':
-            raise PermissionDenied("Only superadmins can access owners registry.")
+            raise PermissionDenied(
+                "Only superadmins can access owners registry."
+            )
+
         return Owner.objects.all()
 
-    def perform_create(self, serializer):
-        if self.request.user.role != 'superadmin':
-            raise PermissionDenied("Only superadmins can create new owner records.")
-        serializer.save()
+    def create(self, request, *args, **kwargs):
 
+        if request.user.role != 'superadmin':
+
+            raise PermissionDenied(
+                "Only superadmins can create new owner records."
+            )
+
+        serializer = self.get_serializer(
+            data=request.data
+        )
+
+        serializer.is_valid(
+            raise_exception=True
+        )
+
+        owner = serializer.save()
+
+        return Response(
+            OwnerSerializer(owner).data,
+            status=status.HTTP_201_CREATED
+        )
 
 class BuildingListCreateView(generics.ListCreateAPIView):
     serializer_class = BuildingSerializer
