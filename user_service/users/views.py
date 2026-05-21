@@ -480,6 +480,9 @@ class OwnerApprovePaymentView(generics.UpdateAPIView):
             raise PermissionDenied("Only owners can approve payments.")
 
         payment = self.get_object()
+
+        if payment.status != 'Unpaid' or payment.approval_status != 'Pending':
+             raise ValidationError("This payment has already been processed.")
         
         if str(payment.tenant.building.owner_id) != str(self.request.user.id):
             raise PermissionDenied("You do not own the building this tenant resides in.")

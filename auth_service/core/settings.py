@@ -16,10 +16,6 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
 DEBUG = os.getenv("DEBUG", "False") == "True"
 
-# OLD:
-# ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'auth_service', 'api_gateway', '.ngrok-free.dev', '*']
-
-# NEW:
 ALLOWED_HOSTS = ['*']
 
 # ==========================================
@@ -65,24 +61,8 @@ MIDDLEWARE = [
 
 CORS_ALLOW_CREDENTIALS = True
 
-# OLD:
-# CORS_ALLOWED_ORIGINS = [
-#     "http://localhost:3000",
-#     "http://127.0.0.1:3000",
-#     "https://gallantly-financial-ahead.ngrok-free.dev",
-# ]
-
-# TEMP FOR DEPLOYMENT:
 CORS_ALLOW_ALL_ORIGINS = True
 
-# OLD:
-# CSRF_TRUSTED_ORIGINS = [
-#     "http://localhost:3000",
-#     "http://127.0.0.1:3000",
-#     "https://gallantly-financial-ahead.ngrok-free.dev",
-# ]
-
-# NEW:
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
@@ -93,12 +73,6 @@ CSRF_TRUSTED_ORIGINS = [
 # ==========================================
 # COOKIE SECURITY
 # ==========================================
-
-# OLD:
-# SESSION_COOKIE_SAMESITE = "None"
-# SESSION_COOKIE_SECURE = True
-# CSRF_COOKIE_SAMESITE = "None"
-# CSRF_COOKIE_SECURE = True
 
 # KEEP THESE FOR PRODUCTION:
 SESSION_COOKIE_SAMESITE = "None"
@@ -209,19 +183,19 @@ SIMPLE_JWT = {
 }
 
 # ==========================================
-# EMAIL
+# EMAIL (SENDGRID CONFIGURATION)
 # ==========================================
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-
-EMAIL_HOST = 'smtp.gmail.com'
-
+EMAIL_HOST = 'smtp.sendgrid.net'
 EMAIL_PORT = 587
-
 EMAIL_USE_TLS = True
 
-EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER")
+# For SendGrid, the username is ALWAYS 'apikey'
+EMAIL_HOST_USER = 'apikey'
 
-EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD")
-print("EMAIL USER:", EMAIL_HOST_USER)
-print("EMAIL PASSWORD EXISTS:", bool(EMAIL_HOST_PASSWORD))
+# The password is the SG.xxxx API key you get from SendGrid
+EMAIL_HOST_PASSWORD = os.getenv("SENDGRID_API_KEY")
+
+# The email address you verified in SendGrid
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
