@@ -15,10 +15,6 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
 DEBUG = os.getenv("DEBUG", "False") == "True"
 
-# OLD:
-# ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'user_service', 'api_gateway', 'auth_service', '*']
-
-# NEW:
 ALLOWED_HOSTS = ['*']
 
 # ==========================================
@@ -64,20 +60,9 @@ MIDDLEWARE = [
 
 CORS_ALLOW_CREDENTIALS = True
 
-# OLD:
-# CORS_ALLOWED_ORIGINS = [
-#     "http://localhost:3000",
-# ]
-
 # TEMP FOR DEPLOYMENT:
 CORS_ALLOW_ALL_ORIGINS = True
 
-# OLD:
-# CSRF_TRUSTED_ORIGINS = [
-#     "http://localhost:3000",
-# ]
-
-# NEW:
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
@@ -89,13 +74,6 @@ CSRF_TRUSTED_ORIGINS = [
 # COOKIE SECURITY
 # ==========================================
 
-# OLD:
-# SESSION_COOKIE_SAMESITE = "Lax"
-# SESSION_COOKIE_SECURE = False
-# CSRF_COOKIE_SAMESITE = "Lax"
-# CSRF_COOKIE_SECURE = False
-
-# NEW:
 SESSION_COOKIE_SAMESITE = "None"
 SESSION_COOKIE_SECURE = True
 
@@ -178,7 +156,10 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'users.authenticate.CookieJWTAuthentication',
-    )
+    ),
+    # Added pagination settings to prevent payload bloat at scale
+    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    'PAGE_SIZE': 50  
 }
 
 # ==========================================

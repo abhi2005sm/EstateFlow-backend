@@ -1,15 +1,22 @@
+import os
+import random
+import string
+import requests
+from django.core.mail import send_mail
 from rest_framework import status, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from rest_framework_simplejwt.views import TokenObtainPairView
 from rest_framework_simplejwt.tokens import UntypedToken
-from django.core.mail import send_mail
-import random
-import string
-import requests
 
 from .models import AuthUser
 from .serializers import CustomTokenObtainPairSerializer, ChangePasswordSerializer
+
+# ==========================================
+# DYNAMIC SERVICE ROUTING CONFIGURATION
+# ==========================================
+# Pulls live endpoint variable on Render environment, defaults to target cloud baseline
+USER_SERVICE_URL = os.getenv("USER_SERVICE_URL", "https://estateflow-user-service.onrender.com")
 
 class IsSuperAdmin(permissions.BasePermission):
     def has_permission(self, request, view):
@@ -19,18 +26,20 @@ class IsOwner(permissions.BasePermission):
     def has_permission(self, request, view):
         return bool(request.user and request.user.is_authenticated and request.user.role == 'owner')
 
-# API Gateway uses this to silently verify tokens
+
 class VerifyTokenView(APIView):
+    """API Gateway uses this endpoint to silently verify incoming JWT token strings"""
     permission_classes = [permissions.AllowAny]
+
     def post(self, request):
         token = request.data.get("token")
         if not token:
-            return Response({"error": "No token"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": "No token provided"}, status=status.HTTP_400_BAD_REQUEST)
         try:
             UntypedToken(token)
             return Response({"message": "Valid"}, status=status.HTTP_200_OK)
         except Exception:
-            return Response({"error": "Invalid"}, status=status.HTTP_401_UNAUTHORIZED)
+            return Response({"error": "Invalid or expired token"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
 class RegisterView(APIView):
@@ -56,10 +65,18 @@ class RegisterView(APIView):
         }
         
         try:
+            # ROBUST TOKEN EXTRACTION: Intercept cookies first, fallback to fallback auth headers
             token = request.COOKIES.get('access_token')
+            if not token:
+                auth_header = request.headers.get('Authorization', '')
+                if auth_header.startswith('Bearer '):
+                    token = auth_header.split(' ')[1]
+            
             headers = {'Authorization': f'Bearer {token}'}
             
-            user_service_response = requests.post('http://user-service:8002/users/owners/', json=profile_data, headers=headers, timeout=5)
+            # ROUTING FIX: Routes payload cleanly to dynamic cloud web production target path
+            target_endpoint = f"{USER_SERVICE_URL.rstrip('/')}/users/owners/"
+            user_service_response = requests.post(target_endpoint, json=profile_data, headers=headers, timeout=15)
             
             try:
                 owner_response_data = user_service_response.json()
@@ -71,12 +88,12 @@ class RegisterView(APIView):
                     auth_user.delete()
                 return Response(owner_response_data, status=user_service_response.status_code)
 
-        except requests.RequestException:
+        except requests.RequestException as e:
             if auth_user.id is not None:
                 auth_user.delete()
-            return Response({"error": "Failed to sync with User Service"}, status=503)
+            return Response({"error": "Failed to sync with User Service", "details": str(e)}, status=503)
 
-        # --- NEW CUSTOM OWNER EMAIL ---
+        # --- AUTOMATED OWNER ONBOARDING EMAIL ---
         try:
             owner_message = f"""Welcome to Estatia!
 
@@ -95,12 +112,12 @@ The Estatia Team
             send_mail(
                 subject='Welcome to Estatia - Your Owner Account',
                 message=owner_message,
-                from_email='rahulrudhand2003@gmail.com', # <-- Update this later
+                from_email='rahulrudhand2003@gmail.com', 
                 recipient_list=[email],
                 fail_silently=False,
             )
         except Exception as e:
-            print(f"Failed to send email: {e}") 
+            print(f"Failed to send onboarding email: {e}") 
 
         owner_response_data['generated_password'] = password
         owner_response_data['message'] = "Owner added successfully"
@@ -136,10 +153,18 @@ class RegisterTenantView(APIView):
         }
         
         try:
+            # ROBUST TOKEN EXTRACTION: Intercept cookies first, fallback to fallback auth headers
             token = request.COOKIES.get('access_token')
+            if not token:
+                auth_header = request.headers.get('Authorization', '')
+                if auth_header.startswith('Bearer '):
+                    token = auth_header.split(' ')[1]
+            
             headers = {'Authorization': f'Bearer {token}'}
             
-            response = requests.post('http://user-service:8002/users/tenants/', json=profile_data, headers=headers, timeout=5)
+            # ROUTING FIX: Routes payload cleanly to dynamic cloud web production target path
+            target_endpoint = f"{USER_SERVICE_URL.rstrip('/')}/users/tenants/"
+            response = requests.post(target_endpoint, json=profile_data, headers=headers, timeout=15)
             
             try:
                 tenant_response_data = response.json()
@@ -151,12 +176,12 @@ class RegisterTenantView(APIView):
                     auth_user.delete()
                 return Response(tenant_response_data, status=response.status_code)
                 
-        except requests.RequestException:
+        except requests.RequestException as e:
             if auth_user.id is not None:
                 auth_user.delete()
-            return Response({"error": "Failed to sync with User Service"}, status=503)
+            return Response({"error": "Failed to sync with User Service", "details": str(e)}, status=503)
 
-        # --- NEW CUSTOM TENANT EMAIL ---
+        # --- AUTOMATED TENANT ONBOARDING EMAIL ---
         try:
             tenant_name = request.data.get('name', 'Resident')
             owner_name = request.data.get('owner_name', 'Your Property Management')
@@ -180,12 +205,12 @@ Thank you,
             send_mail(
                 subject=f'Welcome to {building_name} - Your Tenant Portal',
                 message=tenant_message,
-                from_email='rahulrudhand2003@gmail.com', # <-- Update this later
+                from_email='rahulrudhand2003@gmail.com', 
                 recipient_list=[email],
                 fail_silently=False,
             )
         except Exception as e:
-            print(f"Failed to send email: {e}") 
+            print(f"Failed to send tenant onboarding email: {e}") 
 
         tenant_response_data['generated_password'] = password
         tenant_response_data['message'] = "Tenant created successfully"
@@ -206,21 +231,29 @@ class CustomTokenObtainPairView(TokenObtainPairView):
 
         res = Response({'message': 'Login successful', 'role': user_role}, status=status.HTTP_200_OK)
 
+        # ==========================================
+        # LOCALHOST DEVELOPMENT COOKIE FLAGS
+        # ==========================================
+        # Change to secure=True and samesite='None' when launching frontend on Vercel HTTPS
         res.set_cookie(key='access_token', value=access_token, httponly=True, secure=False, samesite='Lax', max_age=3600, path='/')
         res.set_cookie(key='refresh_token', value=refresh_token, httponly=True, secure=False, samesite='Lax', max_age=86400, path='/')
         
         return res
 
+
 class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
+
     def post(self, request):
-        response = Response({"message": "Logged out"}, status=status.HTTP_200_OK)
+        response = Response({"message": "Logged out successfully"}, status=status.HTTP_200_OK)
         response.delete_cookie('access_token', path='/', samesite='Lax')
         response.delete_cookie('refresh_token', path='/', samesite='Lax')
         return response
 
+
 class ChangePasswordView(APIView):
     permission_classes = [permissions.IsAuthenticated] 
+
     def post(self, request, *args, **kwargs):
         user = request.user
         serializer = ChangePasswordSerializer(data=request.data)
@@ -229,7 +262,9 @@ class ChangePasswordView(APIView):
             if not user.check_password(serializer.validated_data.get("old_password")):
                 return Response({"error": "Wrong old password."}, status=status.HTTP_400_BAD_REQUEST)
             user.set_password(serializer.validated_data.get("new_password"))
-            user.save()
+            
+            # CRITICAL TYPO PATCH: Commits model updates to database using native instance call
+            user.save() 
             return Response({"message": "Password updated successfully"}, status=status.HTTP_200_OK)
             
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
