@@ -250,14 +250,25 @@ def proxy_view(request, path):
 
         print("SERVICE RESPONSE STATUS:", response.status_code)
 
-        django_response = HttpResponse(
-            content=response.text,
-            status=response.status_code,
-            content_type=response.headers.get(
-                'Content-Type',
-                'application/json'
+        # ==========================================
+        # CRITICAL FIX: SAFE JSON PARSING
+        # ==========================================
+        try:
+            # Safely parse the JSON from the upstream microservice
+            json_data = response.json()
+            django_response = JsonResponse(
+                json_data,
+                status=response.status_code,
+                safe=False
             )
-        )
+        except Exception:
+            # Fallback if the service returned plain text or HTML (like a 502/404 error page)
+            django_response = HttpResponse(
+                content=response.content,
+                status=response.status_code,
+                content_type=response.headers.get('Content-Type', 'text/plain')
+            )
+        # ==========================================
 
         # FORWARD COOKIES
         for cookie in response.cookies:
