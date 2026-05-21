@@ -4,7 +4,6 @@ import string
 import requests
 import resend
 
-from django.core.mail import send_mail
 from rest_framework import status, permissions
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -313,96 +312,245 @@ The Estatia Team
         )
 
 class RegisterTenantView(APIView):
-    permission_classes = [IsOwner] 
+
+    permission_classes = [IsOwner]
 
     def post(self, request):
+
         email = request.data.get('email')
+
+        # ==========================================
+        # CHECK EXISTING USER
+        # ==========================================
         if AuthUser.objects.filter(email=email).exists():
-            return Response({"error": "User with this email already exists"}, status=status.HTTP_400_BAD_REQUEST)
 
-        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
-        auth_user = AuthUser.objects.create_user(email=email, password=password, role='tenant')
+            return Response(
+                {
+                    "error": "User with this email already exists"
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
+        # ==========================================
+        # GENERATE PASSWORD
+        # ==========================================
+        password = ''.join(
+            random.choices(
+                string.ascii_letters + string.digits,
+                k=10
+            )
+        )
+
+        # ==========================================
+        # TENANT EMAIL CONTENT
+        # ==========================================
+        tenant_name = request.data.get(
+            'name',
+            'Resident'
+        )
+
+        owner_name = request.data.get(
+            'owner_name',
+            'Your Property Management'
+        )
+
+        building_name = request.data.get(
+            'building_name',
+            'our building'
+        )
+
+        tenant_message = f"""
+Hello {tenant_name},
+
+We are so happy to welcome you to {building_name}!
+
+Your tenant portal has been created successfully.
+
+Login URL: http://localhost:3000/login
+
+Email: {email}
+
+Temporary Password: {password}
+
+Please log in and change your password immediately.
+
+Thank you,
+{owner_name}
+"""
+
+        # ==========================================
+        # SEND EMAIL FIRST
+        # ==========================================
+        try:
+
+            resend.Emails.send({
+                "from": "Estatia <onboarding@resend.dev>",
+                "to": [email],
+                "subject": f"Welcome to {building_name} - Your Tenant Portal",
+                "text": tenant_message,
+            })
+
+            print("TENANT EMAIL SENT SUCCESSFULLY")
+
+        except Exception as email_error:
+
+            print(
+                f"TENANT EMAIL FAILED: {str(email_error)}"
+            )
+
+            return Response(
+                {
+                    "error": "Failed to send tenant onboarding email",
+                    "details": str(email_error)
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        # ==========================================
+        # CREATE AUTH USER
+        # ==========================================
+        auth_user = AuthUser.objects.create_user(
+            email=email,
+            password=password,
+            role='tenant'
+        )
+
+        # ==========================================
+        # TENANT PROFILE PAYLOAD
+        # ==========================================
         profile_data = {
             "tenant_id": auth_user.id,
             "email": email,
             "name": request.data.get("name"),
             "phone_number": request.data.get("phone_number"),
-            "unit_code": request.data.get("unit_code"), 
-            "tenant_type": request.data.get("tenant_type", "Family"),
-            "male_count": request.data.get("male_count", 0),
-            "female_count": request.data.get("female_count", 0),
-            "adult_count": request.data.get("adult_count", 0),
-            "children_count": request.data.get("children_count", 0),
-            "dietary_preference": request.data.get("dietary_preference", "Any"),
-            "pet_details": request.data.get("pet_details", "None"),
-            "occupancy_type": request.data.get("occupancy_type", "Rent")
-        }
-        
-        try:
-            # ROBUST TOKEN EXTRACTION: Intercept cookies first, fallback to fallback auth headers
-            token = request.COOKIES.get('access_token')
-            if not token:
-                auth_header = request.headers.get('Authorization', '')
-                if auth_header.startswith('Bearer '):
-                    token = auth_header.split(' ')[1]
-            
-            headers = {'Authorization': f'Bearer {token}'}
-            
-            # ROUTING FIX: Routes payload cleanly to dynamic cloud web production target path
-            target_endpoint = f"{USER_SERVICE_URL.rstrip('/')}/users/tenants/"
-            response = requests.post(target_endpoint, json=profile_data, headers=headers, timeout=15)
-            
-            try:
-                tenant_response_data = response.json()
-            except ValueError:
-                tenant_response_data = {"error": "User Service Crashed", "details": response.text[:200]}
-
-            if response.status_code != 201:
-                if auth_user.id is not None:
-                    auth_user.delete()
-                return Response(tenant_response_data, status=response.status_code)
-                
-        except requests.RequestException as e:
-            if auth_user.id is not None:
-                auth_user.delete()
-            return Response({"error": "Failed to sync with User Service", "details": str(e)}, status=503)
-
-        # --- AUTOMATED TENANT ONBOARDING EMAIL ---
-        try:
-            tenant_name = request.data.get('name', 'Resident')
-            owner_name = request.data.get('owner_name', 'Your Property Management')
-            building_name = request.data.get('building_name', 'our building')
-
-            tenant_message = f"""Hello {tenant_name},
-
-We are so happy to welcome you to {building_name}! We hope you will take good care of the building and truly enjoy your time here.
-
-To help you manage your rent and requests, we have set up a tenant portal for you. Here are your credentials:
-
-Login URL: http://localhost:3000/login
-Email: {email}
-Temporary Password: {password}
-
-Please make sure to log in and change your password as soon as possible. 
-
-Thank you,
-{owner_name}
-"""
-            send_mail(
-                subject=f'Welcome to {building_name} - Your Tenant Portal',
-                message=tenant_message,
-                from_email='rahulrudhand2003@gmail.com', 
-                recipient_list=[email],
-                fail_silently=False,
+            "unit_code": request.data.get("unit_code"),
+            "tenant_type": request.data.get(
+                "tenant_type",
+                "Family"
+            ),
+            "male_count": request.data.get(
+                "male_count",
+                0
+            ),
+            "female_count": request.data.get(
+                "female_count",
+                0
+            ),
+            "adult_count": request.data.get(
+                "adult_count",
+                0
+            ),
+            "children_count": request.data.get(
+                "children_count",
+                0
+            ),
+            "dietary_preference": request.data.get(
+                "dietary_preference",
+                "Any"
+            ),
+            "pet_details": request.data.get(
+                "pet_details",
+                "None"
+            ),
+            "occupancy_type": request.data.get(
+                "occupancy_type",
+                "Rent"
             )
-        except Exception as e:
-            print(f"Failed to send tenant onboarding email: {e}") 
+        }
 
-        tenant_response_data['generated_password'] = password
-        tenant_response_data['message'] = "Tenant created successfully"
+        try:
 
-        return Response(tenant_response_data, status=status.HTTP_201_CREATED)
+            # ==========================================
+            # TOKEN EXTRACTION
+            # ==========================================
+            token = request.COOKIES.get(
+                'access_token'
+            )
+
+            if not token:
+
+                auth_header = request.headers.get(
+                    'Authorization',
+                    ''
+                )
+
+                if auth_header.startswith('Bearer '):
+
+                    token = auth_header.split(' ')[1]
+
+            headers = {
+                'Authorization': f'Bearer {token}'
+            }
+
+            # ==========================================
+            # USER SERVICE CALL
+            # ==========================================
+            target_endpoint = (
+                f"{USER_SERVICE_URL.rstrip('/')}/users/tenants/"
+            )
+
+            response = requests.post(
+                target_endpoint,
+                json=profile_data,
+                headers=headers,
+                timeout=15
+            )
+
+            # ==========================================
+            # SAFE RESPONSE PARSING
+            # ==========================================
+            try:
+
+                tenant_response_data = (
+                    response.json()
+                )
+
+            except ValueError:
+
+                tenant_response_data = {
+                    "error": "Invalid JSON response",
+                    "details": response.text[:500]
+                }
+
+            # ==========================================
+            # USER SERVICE FAILED
+            # ==========================================
+            if response.status_code != 201:
+
+                auth_user.delete()
+
+                return Response(
+                    tenant_response_data,
+                    status=response.status_code
+                )
+
+        except requests.RequestException as e:
+
+            auth_user.delete()
+
+            return Response(
+                {
+                    "error": "Failed to sync with User Service",
+                    "details": str(e)
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        # ==========================================
+        # SUCCESS RESPONSE
+        # ==========================================
+        tenant_response_data['generated_password'] = (
+            password
+        )
+
+        tenant_response_data['message'] = (
+            "Tenant created successfully"
+        )
+
+        return Response(
+            tenant_response_data,
+            status=status.HTTP_201_CREATED
+        )
 
 
 class CustomTokenObtainPairView(TokenObtainPairView):
