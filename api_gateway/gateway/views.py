@@ -253,13 +253,20 @@ def proxy_view(request, path):
         # ==========================================
         response = None
 
+        # CRITICAL FIX: Only forward body data if the method explicitly supports mutations
+        request_data = (
+            request.body 
+            if request.method in ['POST', 'PUT', 'PATCH', 'DELETE'] 
+            else None
+        )
+
         for attempt in range(3):
             try:
                 response = requests.request(
                     method=request.method,
                     url=target_url,
                     headers=headers,
-                    data=request.body,
+                    data=request_data,   # Safely bound to context data payload
                     params=request.GET,
                     cookies=request.COOKIES,
                     timeout=90  # Accommodates 40-60 second spin-ups
