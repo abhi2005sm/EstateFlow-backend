@@ -2,6 +2,8 @@ import os
 import random
 import string
 import requests
+import resend
+
 from django.core.mail import send_mail
 from rest_framework import status, permissions
 from rest_framework.response import Response
@@ -11,7 +13,7 @@ from rest_framework_simplejwt.tokens import UntypedToken
 
 from .models import AuthUser
 from .serializers import CustomTokenObtainPairSerializer, ChangePasswordSerializer
-
+resend.api_key = os.getenv("RESEND_API_KEY")
 # ==========================================
 # DYNAMIC SERVICE ROUTING CONFIGURATION
 # ==========================================
@@ -124,22 +126,27 @@ class VerifyTokenView(APIView):
 
 #         return Response(owner_response_data, status=status.HTTP_201_CREATED)
 class RegisterView(APIView):
+
     permission_classes = [IsSuperAdmin]
 
     def post(self, request):
+
         email = request.data.get('email')
 
         # ==========================================
         # CHECK EXISTING USER
         # ==========================================
         if AuthUser.objects.filter(email=email).exists():
+
             return Response(
-                {"error": "User with this email already exists"},
+                {
+                    "error": "User with this email already exists"
+                },
                 status=status.HTTP_400_BAD_REQUEST
             )
 
         # ==========================================
-        # CREATE AUTH USER
+        # GENERATE PASSWORD
         # ==========================================
         password = ''.join(
             random.choices(
@@ -148,6 +155,54 @@ class RegisterView(APIView):
             )
         )
 
+        # ==========================================
+        # SEND EMAIL FIRST
+        # ==========================================
+        try:
+
+            owner_message = f"""
+Welcome to Estatia!
+
+Your property management account has been created successfully.
+
+Login URL: http://localhost:3000/login
+
+Email: {email}
+
+Temporary Password: {password}
+
+Please log in and change your password immediately.
+
+Best Regards,
+The Estatia Team
+"""
+
+            resend.Emails.send({
+                "from": "Estatia <onboarding@resend.dev>",
+                "to": [email],
+                "subject": "Welcome to Estatia - Your Owner Account",
+                "text": owner_message,
+            })
+
+            print("EMAIL SENT SUCCESSFULLY")
+
+        except Exception as email_error:
+
+            print(
+                f"EMAIL FAILED: {str(email_error)}"
+            )
+
+            return Response(
+                {
+                    "error": "Failed to send onboarding email",
+                    "details": str(email_error)
+                },
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR
+            )
+
+        # ==========================================
+        # CREATE AUTH USER
+        # ==========================================
         auth_user = AuthUser.objects.create_user(
             email=email,
             password=password,
@@ -169,13 +224,18 @@ class RegisterView(APIView):
         }
 
         try:
+
             # ==========================================
             # TOKEN EXTRACTION
             # ==========================================
             token = request.COOKIES.get('access_token')
 
             if not token:
-                auth_header = request.headers.get('Authorization', '')
+
+                auth_header = request.headers.get(
+                    'Authorization',
+                    ''
+                )
 
                 if auth_header.startswith('Bearer '):
                     token = auth_header.split(' ')[1]
@@ -202,11 +262,15 @@ class RegisterView(APIView):
             # SAFE RESPONSE PARSING
             # ==========================================
             try:
-                owner_response_data = user_service_response.json()
+
+                owner_response_data = (
+                    user_service_response.json()
+                )
 
             except ValueError:
+
                 owner_response_data = {
-                    "error": "User Service Returned Invalid JSON",
+                    "error": "Invalid JSON response",
                     "details": user_service_response.text[:500]
                 }
 
@@ -215,7 +279,6 @@ class RegisterView(APIView):
             # ==========================================
             if user_service_response.status_code != 201:
 
-                # rollback auth user
                 auth_user.delete()
 
                 return Response(
@@ -225,7 +288,6 @@ class RegisterView(APIView):
 
         except requests.RequestException as e:
 
-            # rollback auth user
             auth_user.delete()
 
             return Response(
@@ -237,49 +299,10 @@ class RegisterView(APIView):
             )
 
         # ==========================================
-        # SEND EMAIL (NON-BLOCKING)
-        # ==========================================
-        try:
-
-            owner_message = f"""
-Welcome to Estatia!
-
-Your property management account has been created successfully.
-
-Login URL: http://localhost:3000/login
-
-Email: {email}
-
-Temporary Password: {password}
-
-Please log in and change your password immediately.
-
-Best Regards,
-The Estatia Team
-"""
-
-            send_mail(
-                subject='Welcome to Estatia - Your Owner Account',
-                message=owner_message,
-                from_email='rahulrudhand2003@gmail.com',
-                recipient_list=[email],
-                fail_silently=False,
-            )
-
-        except Exception as email_error:
-
-            # IMPORTANT:
-            # DO NOT RETURN FAILURE HERE
-            # OWNER IS ALREADY CREATED
-            print(
-                f"Failed to send onboarding email: "
-                f"{str(email_error)}"
-            )
-
-        # ==========================================
         # SUCCESS RESPONSE
         # ==========================================
         owner_response_data['generated_password'] = password
+
         owner_response_data['message'] = (
             "Owner added successfully"
         )
