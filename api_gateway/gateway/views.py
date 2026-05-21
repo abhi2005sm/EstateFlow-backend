@@ -115,6 +115,7 @@ REGISTRY_PATH = os.path.join(
 
 
 def load_registry():
+
     with open(REGISTRY_PATH, 'r') as f:
         return json.load(f)['services']
 
@@ -156,6 +157,7 @@ def proxy_view(request, path):
 
     full_path = f"/{path}"
 
+    # NORMALIZE TRAILING SLASH
     if not full_path.endswith('/'):
         full_path += '/'
 
@@ -164,6 +166,7 @@ def proxy_view(request, path):
     selected_service = None
     service_name_key = None
 
+    # FIND MATCHING SERVICE
     for name, info in services_registry.items():
 
         for route in info['routes']:
@@ -181,6 +184,7 @@ def proxy_view(request, path):
         if selected_service:
             break
 
+    # SERVICE NOT FOUND
     if not selected_service:
 
         print("NO SERVICE MATCHED")
@@ -190,11 +194,14 @@ def proxy_view(request, path):
             status=404
         )
 
-    # AUTH CHECK
+    # ==========================================
+    # AUTH VALIDATION
+    # ==========================================
     if service_name_key != 'auth':
 
         token = request.COOKIES.get('access_token')
 
+        # FALLBACK TO AUTHORIZATION HEADER
         if not token:
 
             auth_header = request.headers.get('Authorization', '')
@@ -216,6 +223,7 @@ def proxy_view(request, path):
                 status=401
             )
 
+    # TARGET MICROSERVICE URL
     target_url = f"{selected_service['url']}{full_path}"
 
     print("TARGET URL:", target_url)
@@ -228,7 +236,9 @@ def proxy_view(request, path):
 
             key_lower = key.lower()
 
+            # ==========================================
             # REMOVE PROBLEMATIC HEADERS
+            # ==========================================
             if key_lower not in [
                 'host',
                 'content-length',
@@ -238,6 +248,9 @@ def proxy_view(request, path):
 
         print("FORWARD HEADERS:", headers)
 
+        # ==========================================
+        # FORWARD REQUEST TO MICROSERVICE
+        # ==========================================
         response = requests.request(
             method=request.method,
             url=target_url,
@@ -251,34 +264,61 @@ def proxy_view(request, path):
         print("SERVICE RESPONSE STATUS:", response.status_code)
 
         # ==========================================
-        # CRITICAL FIX: SAFE JSON PARSING
+        # SAFE JSON RESPONSE HANDLING
         # ==========================================
         try:
-            # Safely parse the JSON from the upstream microservice
+
+            # TRY JSON RESPONSE
             json_data = response.json()
+
             django_response = JsonResponse(
                 json_data,
                 status=response.status_code,
                 safe=False
             )
-        except Exception:
-            # Fallback if the service returned plain text or HTML (like a 502/404 error page)
-            django_response = HttpResponse(
-                content=response.content,
-                status=response.status_code,
-                content_type=response.headers.get('Content-Type', 'text/plain')
-            )
-        # ==========================================
 
+        except Exception:
+
+            # ==========================================
+            # FALLBACK FOR TEXT / HTML RESPONSES
+            # IMPORTANT:
+            # response.text prevents binary/gibberish
+            # UTF-8 decoding issues
+            # ==========================================
+            django_response = HttpResponse(
+                content=response.text,
+                status=response.status_code,
+                content_type=response.headers.get(
+                    'Content-Type',
+                    'text/plain'
+                )
+            )
+
+        # ==========================================
         # FORWARD COOKIES
+        # ==========================================
         for cookie in response.cookies:
 
             django_response.set_cookie(
                 key=cookie.name,
                 value=cookie.value,
                 httponly=True,
-                secure=True,
-                samesite='None',
+
+                # ==========================================
+                # LOCALHOST DEVELOPMENT SETTINGS
+                # ==========================================
+                # FOR LOCAL DEVELOPMENT:
+                # secure=False
+                # samesite='Lax'
+                #
+                # FOR VERCEL PRODUCTION:
+                # secure=True
+                # samesite='None'
+                # ==========================================
+
+                secure=False,
+                samesite='Lax',
+
                 path='/'
             )
 
