@@ -249,17 +249,32 @@ def proxy_view(request, path):
         print("FORWARD HEADERS:", headers)
 
         # ==========================================
-        # FORWARD REQUEST TO MICROSERVICE
+        # FORWARD REQUEST WITH WAKE-UP RETRY LOOP
         # ==========================================
-        response = requests.request(
-            method=request.method,
-            url=target_url,
-            headers=headers,
-            data=request.body,
-            params=request.GET,
-            cookies=request.COOKIES,
-            timeout=30
-        )
+        response = None
+
+        for attempt in range(3):
+            try:
+                response = requests.request(
+                    method=request.method,
+                    url=target_url,
+                    headers=headers,
+                    data=request.body,
+                    params=request.GET,
+                    cookies=request.COOKIES,
+                    timeout=90  # Accommodates 40-60 second spin-ups
+                )
+                # If connection succeeds, break loop and process response
+                break
+            except Exception as retry_error:
+                print(f"RETRY {attempt + 1} FAILED (Upstream service sleeping):", str(retry_error))
+
+        # Drop fallback error if upstream failed all allocation loops
+        if response is None:
+            return JsonResponse(
+                {'error': 'Upstream service unavailable or timed out during spin-up'},
+                status=502
+            )
 
         print("SERVICE RESPONSE STATUS:", response.status_code)
 
