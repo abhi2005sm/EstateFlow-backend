@@ -42,19 +42,123 @@ class VerifyTokenView(APIView):
             return Response({"error": "Invalid or expired token"}, status=status.HTTP_401_UNAUTHORIZED)
 
 
+# class RegisterView(APIView):
+#     permission_classes = [IsSuperAdmin] 
+
+#     def post(self, request):
+#         email = request.data.get('email')
+#         if AuthUser.objects.filter(email=email).exists():
+#             return Response({"error": "User with this email already exists"}, status=status.HTTP_400_BAD_REQUEST)
+
+#         password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+#         auth_user = AuthUser.objects.create_user(email=email, password=password, role='owner')
+
+#         profile_data = {
+#             "owner_id": auth_user.id, 
+#             "email": email,
+#             "name": request.data.get("name"),
+#             "phone_number": request.data.get("phone_number"),
+#             "area_name": request.data.get("area_name"),
+#             "city": request.data.get("city"),
+#             "state": request.data.get("state"),
+#             "zip_code": request.data.get("zip_code")
+#         }
+        
+#         try:
+#             # ROBUST TOKEN EXTRACTION: Intercept cookies first, fallback to fallback auth headers
+#             token = request.COOKIES.get('access_token')
+#             if not token:
+#                 auth_header = request.headers.get('Authorization', '')
+#                 if auth_header.startswith('Bearer '):
+#                     token = auth_header.split(' ')[1]
+            
+#             headers = {'Authorization': f'Bearer {token}'}
+            
+#             # ROUTING FIX: Routes payload cleanly to dynamic cloud web production target path
+#             target_endpoint = f"{USER_SERVICE_URL.rstrip('/')}/users/owners/"
+#             user_service_response = requests.post(target_endpoint, json=profile_data, headers=headers, timeout=15)
+            
+#             try:
+#                 owner_response_data = user_service_response.json()
+#             except ValueError:
+#                 owner_response_data = {"error": "User Service Crashed", "details": user_service_response.text[:200]}
+
+#             if user_service_response.status_code != 201:
+#                 if auth_user.id is not None:
+#                     auth_user.delete()
+#                 return Response(owner_response_data, status=user_service_response.status_code)
+
+#         except requests.RequestException as e:
+#             if auth_user.id is not None:
+#                 auth_user.delete()
+#             return Response({"error": "Failed to sync with User Service", "details": str(e)}, status=503)
+
+#         # --- AUTOMATED OWNER ONBOARDING EMAIL ---
+#         try:
+#             owner_message = f"""Welcome to Estatia!
+
+# Your property management account has been created successfully. We are thrilled to have you on board!
+
+# Here are your secure login credentials:
+# Login URL: http://localhost:3000/login
+# Email: {email}
+# Temporary Password: {password}
+
+# For security purposes, please log in and change your password immediately.
+
+# Best Regards,
+# The Estatia Team
+# """
+#             send_mail(
+#                 subject='Welcome to Estatia - Your Owner Account',
+#                 message=owner_message,
+#                 from_email='rahulrudhand2003@gmail.com', 
+#                 recipient_list=[email],
+#                 fail_silently=False,
+#             )
+#         except Exception as e:
+#             print(f"Failed to send onboarding email: {e}") 
+
+#         owner_response_data['generated_password'] = password
+#         owner_response_data['message'] = "Owner added successfully"
+
+#         return Response(owner_response_data, status=status.HTTP_201_CREATED)
 class RegisterView(APIView):
-    permission_classes = [IsSuperAdmin] 
+    permission_classes = [IsSuperAdmin]
 
     def post(self, request):
         email = request.data.get('email')
+
+        # ==========================================
+        # CHECK EXISTING USER
+        # ==========================================
         if AuthUser.objects.filter(email=email).exists():
-            return Response({"error": "User with this email already exists"}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"error": "User with this email already exists"},
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
-        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
-        auth_user = AuthUser.objects.create_user(email=email, password=password, role='owner')
+        # ==========================================
+        # CREATE AUTH USER
+        # ==========================================
+        password = ''.join(
+            random.choices(
+                string.ascii_letters + string.digits,
+                k=10
+            )
+        )
 
+        auth_user = AuthUser.objects.create_user(
+            email=email,
+            password=password,
+            role='owner'
+        )
+
+        # ==========================================
+        # OWNER PROFILE PAYLOAD
+        # ==========================================
         profile_data = {
-            "owner_id": auth_user.id, 
+            "owner_id": auth_user.id,
             "email": email,
             "name": request.data.get("name"),
             "phone_number": request.data.get("phone_number"),
@@ -63,67 +167,127 @@ class RegisterView(APIView):
             "state": request.data.get("state"),
             "zip_code": request.data.get("zip_code")
         }
-        
+
         try:
-            # ROBUST TOKEN EXTRACTION: Intercept cookies first, fallback to fallback auth headers
+            # ==========================================
+            # TOKEN EXTRACTION
+            # ==========================================
             token = request.COOKIES.get('access_token')
+
             if not token:
                 auth_header = request.headers.get('Authorization', '')
+
                 if auth_header.startswith('Bearer '):
                     token = auth_header.split(' ')[1]
-            
-            headers = {'Authorization': f'Bearer {token}'}
-            
-            # ROUTING FIX: Routes payload cleanly to dynamic cloud web production target path
-            target_endpoint = f"{USER_SERVICE_URL.rstrip('/')}/users/owners/"
-            user_service_response = requests.post(target_endpoint, json=profile_data, headers=headers, timeout=15)
-            
+
+            headers = {
+                'Authorization': f'Bearer {token}'
+            }
+
+            # ==========================================
+            # USER SERVICE CALL
+            # ==========================================
+            target_endpoint = (
+                f"{USER_SERVICE_URL.rstrip('/')}/users/owners/"
+            )
+
+            user_service_response = requests.post(
+                target_endpoint,
+                json=profile_data,
+                headers=headers,
+                timeout=15
+            )
+
+            # ==========================================
+            # SAFE RESPONSE PARSING
+            # ==========================================
             try:
                 owner_response_data = user_service_response.json()
-            except ValueError:
-                owner_response_data = {"error": "User Service Crashed", "details": user_service_response.text[:200]}
 
+            except ValueError:
+                owner_response_data = {
+                    "error": "User Service Returned Invalid JSON",
+                    "details": user_service_response.text[:500]
+                }
+
+            # ==========================================
+            # USER SERVICE FAILED
+            # ==========================================
             if user_service_response.status_code != 201:
-                if auth_user.id is not None:
-                    auth_user.delete()
-                return Response(owner_response_data, status=user_service_response.status_code)
+
+                # rollback auth user
+                auth_user.delete()
+
+                return Response(
+                    owner_response_data,
+                    status=user_service_response.status_code
+                )
 
         except requests.RequestException as e:
-            if auth_user.id is not None:
-                auth_user.delete()
-            return Response({"error": "Failed to sync with User Service", "details": str(e)}, status=503)
 
-        # --- AUTOMATED OWNER ONBOARDING EMAIL ---
+            # rollback auth user
+            auth_user.delete()
+
+            return Response(
+                {
+                    "error": "Failed to sync with User Service",
+                    "details": str(e)
+                },
+                status=status.HTTP_503_SERVICE_UNAVAILABLE
+            )
+
+        # ==========================================
+        # SEND EMAIL (NON-BLOCKING)
+        # ==========================================
         try:
-            owner_message = f"""Welcome to Estatia!
 
-Your property management account has been created successfully. We are thrilled to have you on board!
+            owner_message = f"""
+Welcome to Estatia!
 
-Here are your secure login credentials:
+Your property management account has been created successfully.
+
 Login URL: http://localhost:3000/login
+
 Email: {email}
+
 Temporary Password: {password}
 
-For security purposes, please log in and change your password immediately.
+Please log in and change your password immediately.
 
 Best Regards,
 The Estatia Team
 """
+
             send_mail(
                 subject='Welcome to Estatia - Your Owner Account',
                 message=owner_message,
-                from_email='rahulrudhand2003@gmail.com', 
+                from_email='rahulrudhand2003@gmail.com',
                 recipient_list=[email],
                 fail_silently=False,
             )
-        except Exception as e:
-            print(f"Failed to send onboarding email: {e}") 
 
+        except Exception as email_error:
+
+            # IMPORTANT:
+            # DO NOT RETURN FAILURE HERE
+            # OWNER IS ALREADY CREATED
+            print(
+                f"Failed to send onboarding email: "
+                f"{str(email_error)}"
+            )
+
+        # ==========================================
+        # SUCCESS RESPONSE
+        # ==========================================
         owner_response_data['generated_password'] = password
-        owner_response_data['message'] = "Owner added successfully"
+        owner_response_data['message'] = (
+            "Owner added successfully"
+        )
 
-        return Response(owner_response_data, status=status.HTTP_201_CREATED)
-
+        return Response(
+            owner_response_data,
+            status=status.HTTP_201_CREATED
+        )
 
 class RegisterTenantView(APIView):
     permission_classes = [IsOwner] 
