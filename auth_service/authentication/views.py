@@ -155,11 +155,9 @@ class RegisterView(APIView):
         )
 
         # ==========================================
-        # SEND EMAIL FIRST
+        # EMAIL CONTENT
         # ==========================================
-        try:
-
-            owner_message = f"""
+        owner_message = f"""
 Welcome to Estatia!
 
 Your property management account has been created successfully.
@@ -176,6 +174,11 @@ Best Regards,
 The Estatia Team
 """
 
+        # ==========================================
+        # SEND EMAIL FIRST
+        # ==========================================
+        try:
+
             resend.Emails.send({
                 "from": "Estatia <onboarding@resend.dev>",
                 "to": [email],
@@ -183,12 +186,12 @@ The Estatia Team
                 "text": owner_message,
             })
 
-            print("EMAIL SENT SUCCESSFULLY")
+            print("OWNER EMAIL SENT SUCCESSFULLY")
 
         except Exception as email_error:
 
             print(
-                f"EMAIL FAILED: {str(email_error)}"
+                f"OWNER EMAIL FAILED: {str(email_error)}"
             )
 
             return Response(
@@ -237,6 +240,7 @@ The Estatia Team
                 )
 
                 if auth_header.startswith('Bearer '):
+
                     token = auth_header.split(' ')[1]
 
             headers = {
@@ -260,16 +264,33 @@ The Estatia Team
             # ==========================================
             # SAFE RESPONSE PARSING
             # ==========================================
-            try:
+            content_type = user_service_response.headers.get(
+                "Content-Type",
+                ""
+            )
 
-                owner_response_data = (
-                    user_service_response.json()
-                )
+            if "application/json" in content_type:
 
-            except ValueError:
+                try:
+
+                    owner_response_data = (
+                        user_service_response.json()
+                    )
+
+                except ValueError:
+
+                    owner_response_data = {
+                        "error": "Failed to parse JSON response",
+                        "details": user_service_response.text[:500]
+                    }
+
+            else:
 
                 owner_response_data = {
-                    "error": "Invalid JSON response",
+                    "error": (
+                        f"User Service Error "
+                        f"({user_service_response.status_code})"
+                    ),
                     "details": user_service_response.text[:500]
                 }
 
@@ -300,14 +321,14 @@ The Estatia Team
         # ==========================================
         # SUCCESS RESPONSE
         # ==========================================
-        owner_response_data['generated_password'] = password
-
-        owner_response_data['message'] = (
-            "Owner added successfully"
-        )
+        response_payload = {
+            "message": "Owner added successfully",
+            "generated_password": password,
+            "owner": owner_response_data
+        }
 
         return Response(
-            owner_response_data,
+            response_payload,
             status=status.HTTP_201_CREATED
         )
 
@@ -341,9 +362,6 @@ class RegisterTenantView(APIView):
             )
         )
 
-        # ==========================================
-        # TENANT EMAIL CONTENT
-        # ==========================================
         tenant_name = request.data.get(
             'name',
             'Resident'
@@ -424,48 +442,19 @@ Thank you,
             "name": request.data.get("name"),
             "phone_number": request.data.get("phone_number"),
             "unit_code": request.data.get("unit_code"),
-            "tenant_type": request.data.get(
-                "tenant_type",
-                "Family"
-            ),
-            "male_count": request.data.get(
-                "male_count",
-                0
-            ),
-            "female_count": request.data.get(
-                "female_count",
-                0
-            ),
-            "adult_count": request.data.get(
-                "adult_count",
-                0
-            ),
-            "children_count": request.data.get(
-                "children_count",
-                0
-            ),
-            "dietary_preference": request.data.get(
-                "dietary_preference",
-                "Any"
-            ),
-            "pet_details": request.data.get(
-                "pet_details",
-                "None"
-            ),
-            "occupancy_type": request.data.get(
-                "occupancy_type",
-                "Rent"
-            )
+            "tenant_type": request.data.get("tenant_type", "Family"),
+            "male_count": request.data.get("male_count", 0),
+            "female_count": request.data.get("female_count", 0),
+            "adult_count": request.data.get("adult_count", 0),
+            "children_count": request.data.get("children_count", 0),
+            "dietary_preference": request.data.get("dietary_preference", "Any"),
+            "pet_details": request.data.get("pet_details", "None"),
+            "occupancy_type": request.data.get("occupancy_type", "Rent")
         }
 
         try:
 
-            # ==========================================
-            # TOKEN EXTRACTION
-            # ==========================================
-            token = request.COOKIES.get(
-                'access_token'
-            )
+            token = request.COOKIES.get('access_token')
 
             if not token:
 
@@ -482,9 +471,6 @@ Thank you,
                 'Authorization': f'Bearer {token}'
             }
 
-            # ==========================================
-            # USER SERVICE CALL
-            # ==========================================
             target_endpoint = (
                 f"{USER_SERVICE_URL.rstrip('/')}/users/tenants/"
             )
@@ -499,16 +485,33 @@ Thank you,
             # ==========================================
             # SAFE RESPONSE PARSING
             # ==========================================
-            try:
+            content_type = response.headers.get(
+                "Content-Type",
+                ""
+            )
 
-                tenant_response_data = (
-                    response.json()
-                )
+            if "application/json" in content_type:
 
-            except ValueError:
+                try:
+
+                    tenant_response_data = (
+                        response.json()
+                    )
+
+                except ValueError:
+
+                    tenant_response_data = {
+                        "error": "Failed to parse JSON response",
+                        "details": response.text[:500]
+                    }
+
+            else:
 
                 tenant_response_data = {
-                    "error": "Invalid JSON response",
+                    "error": (
+                        f"User Service Error "
+                        f"({response.status_code})"
+                    ),
                     "details": response.text[:500]
                 }
 
@@ -539,16 +542,14 @@ Thank you,
         # ==========================================
         # SUCCESS RESPONSE
         # ==========================================
-        tenant_response_data['generated_password'] = (
-            password
-        )
-
-        tenant_response_data['message'] = (
-            "Tenant created successfully"
-        )
+        response_payload = {
+            "message": "Tenant created successfully",
+            "generated_password": password,
+            "tenant": tenant_response_data
+        }
 
         return Response(
-            tenant_response_data,
+            response_payload,
             status=status.HTTP_201_CREATED
         )
 
