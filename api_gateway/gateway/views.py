@@ -115,37 +115,30 @@ REGISTRY_PATH = os.path.join(
 
 
 def load_registry():
-
     with open(REGISTRY_PATH, 'r') as f:
         return json.load(f)['services']
 
 
 def verify_token(token, auth_service_url):
-
     if not token:
         return False
 
     verify_url = f"{auth_service_url}/auth/verify/"
 
     try:
-
         response = requests.post(
             verify_url,
             json={"token": token},
             timeout=10
         )
-
         return response.status_code == 200
-
     except Exception as e:
-
         print("TOKEN VERIFY ERROR:", str(e))
         return False
 
 
 @csrf_exempt
 def proxy_view(request, path):
-
     print("\n===================================")
     print("NEW REQUEST RECEIVED")
     print("PATH:", path)
@@ -168,27 +161,19 @@ def proxy_view(request, path):
 
     # FIND MATCHING SERVICE
     for name, info in services_registry.items():
-
         for route in info['routes']:
-
             if full_path.startswith(route):
-
                 selected_service = info
                 service_name_key = name
-
                 print("MATCHED SERVICE:", name)
                 print("MATCHED ROUTE:", route)
-
                 break
-
         if selected_service:
             break
 
     # SERVICE NOT FOUND
     if not selected_service:
-
         print("NO SERVICE MATCHED")
-
         return JsonResponse(
             {'error': 'Service not found'},
             status=404
@@ -198,14 +183,11 @@ def proxy_view(request, path):
     # AUTH VALIDATION
     # ==========================================
     if service_name_key != 'auth':
-
         token = request.COOKIES.get('access_token')
 
         # FALLBACK TO AUTHORIZATION HEADER
         if not token:
-
             auth_header = request.headers.get('Authorization', '')
-
             if auth_header.startswith('Bearer '):
                 token = auth_header.split(' ')[1]
 
@@ -217,7 +199,6 @@ def proxy_view(request, path):
         print("TOKEN VALID:", auth_valid)
 
         if not auth_valid:
-
             return JsonResponse(
                 {'error': 'Unauthorized'},
                 status=401
@@ -229,22 +210,40 @@ def proxy_view(request, path):
     print("TARGET URL:", target_url)
 
     try:
+        # ==========================================
+        # SAFE HEADER FILTERING
+        # ==========================================
+        EXCLUDED_HEADERS = {
+            'host',
+            'content-length',
+            'accept-encoding',
+            'connection',
 
-        headers = {}
+            # Cloudflare headers
+            'cf-connecting-ip',
+            'cf-ipcountry',
+            'cf-ray',
+            'cf-visitor',
 
-        for key, value in request.headers.items():
+            # Render internal proxy headers
+            'render-proxy-ttl',
+            'rndr-id',
 
-            key_lower = key.lower()
+            # Proxy chain headers
+            'x-forwarded-for',
+            'x-forwarded-host',
+            'x-forwarded-proto',
+            'x-request-start',
 
-            # ==========================================
-            # REMOVE PROBLEMATIC HEADERS
-            # ==========================================
-            if key_lower not in [
-                'host',
-                'content-length',
-                'accept-encoding'
-            ]:
-                headers[key] = value
+            # Misc proxy headers
+            'true-client-ip',
+        }
+
+        headers = {
+            key: value
+            for key, value in request.headers.items()
+            if key.lower() not in EXCLUDED_HEADERS
+        }
 
         print("FORWARD HEADERS:", headers)
 
@@ -253,10 +252,10 @@ def proxy_view(request, path):
         # ==========================================
         response = None
 
-        # CRITICAL FIX: Only forward body data if the method explicitly supports mutations
+        # ONLY SEND BODY FOR METHODS THAT SUPPORT IT
         request_data = (
-            request.body 
-            if request.method in ['POST', 'PUT', 'PATCH', 'DELETE'] 
+            request.body
+            if request.method in ['POST', 'PUT', 'PATCH', 'DELETE']
             else None
         )
 
@@ -266,12 +265,11 @@ def proxy_view(request, path):
                     method=request.method,
                     url=target_url,
                     headers=headers,
-                    data=request_data,   # Safely bound to context data payload
+                    data=request_data,
                     params=request.GET,
                     cookies=request.COOKIES,
                     timeout=90  # Accommodates 40-60 second spin-ups
                 )
-                # If connection succeeds, break loop and process response
                 break
             except Exception as retry_error:
                 print(f"RETRY {attempt + 1} FAILED (Upstream service sleeping):", str(retry_error))
@@ -289,24 +287,15 @@ def proxy_view(request, path):
         # SAFE JSON RESPONSE HANDLING
         # ==========================================
         try:
-
             # TRY JSON RESPONSE
             json_data = response.json()
-
             django_response = JsonResponse(
                 json_data,
                 status=response.status_code,
                 safe=False
             )
-
         except Exception:
-
-            # ==========================================
             # FALLBACK FOR TEXT / HTML RESPONSES
-            # IMPORTANT:
-            # response.text prevents binary/gibberish
-            # UTF-8 decoding issues
-            # ==========================================
             django_response = HttpResponse(
                 content=response.text,
                 status=response.status_code,
@@ -320,36 +309,19 @@ def proxy_view(request, path):
         # FORWARD COOKIES
         # ==========================================
         for cookie in response.cookies:
-
             django_response.set_cookie(
                 key=cookie.name,
                 value=cookie.value,
                 httponly=True,
-
-                # ==========================================
-                # LOCALHOST DEVELOPMENT SETTINGS
-                # ==========================================
-                # FOR LOCAL DEVELOPMENT:
-                # secure=False
-                # samesite='Lax'
-                #
-                # FOR VERCEL PRODUCTION:
-                # secure=True
-                # samesite='None'
-                # ==========================================
-
                 secure=False,
                 samesite='Lax',
-
                 path='/'
             )
 
         return django_response
 
     except Exception as e:
-
         print("GATEWAY ERROR:", str(e))
-
         return JsonResponse(
             {'error': str(e)},
             status=500
