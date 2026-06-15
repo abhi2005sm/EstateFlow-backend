@@ -59,13 +59,22 @@ MIDDLEWARE = [
 # ==========================================
 
 CORS_ALLOW_CREDENTIALS = True
-
-# TEMP FOR DEPLOYMENT:
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = False
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3001",
+    "https://estate-flow.vercel.app",
+    "https://*.onrender.com",
+]
 
 CSRF_TRUSTED_ORIGINS = [
     "http://localhost:3000",
     "http://127.0.0.1:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3001",
+    "https://estate-flow.vercel.app",
     "https://*.onrender.com",
     "https://*.vercel.app",
 ]
@@ -157,9 +166,6 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'users.authenticate.CookieJWTAuthentication',
     ),
-    # Added pagination settings to prevent payload bloat at scale
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 50  
 }
 
 # ==========================================
