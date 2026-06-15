@@ -23,7 +23,10 @@ from .views import (
     OwnerMaintenanceDetailView,
     UnitDetailView,
     UnitListCreateView,
-    TenantListCreateView
+    TenantListCreateView,
+    SecurityStaffListCreateView,
+    VisitorLogListCreateView,
+    VisitorLogActionView
 )
 
 urlpatterns = [
@@ -66,4 +69,9 @@ urlpatterns = [
     path('tenants/maintenance/', TenantMaintenanceView.as_view(), name='tenant-maintenance'),
     path('owners/maintenance/', OwnerMaintenanceListView.as_view(), name='owner-maintenance-list'),
     path('owners/maintenance/<int:request_id>/', OwnerMaintenanceDetailView.as_view(), name='owner-maintenance-detail'),
+
+    # Security & Visitor Log Flow Routes
+    path('security/staff/', SecurityStaffListCreateView.as_view(), name='security-staff'),
+    path('security/visitors/', VisitorLogListCreateView.as_view(), name='security-visitors'),
+    path('security/visitors/<int:request_id>/action/', VisitorLogActionView.as_view(), name='security-visitor-action'),
 ]

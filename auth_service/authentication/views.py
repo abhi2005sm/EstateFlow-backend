@@ -1,6 +1,5 @@
 import os
-import random
-import string
+import secrets
 import requests
 from django.core.mail import send_mail
 
@@ -53,7 +52,7 @@ class RegisterView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+        password = secrets.token_urlsafe(12)
 
         # ==========================================
         # CREATE AUTH USER
@@ -178,7 +177,7 @@ class RegisterTenantView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+        password = secrets.token_urlsafe(12)
 
         # ==========================================
         # CREATE AUTH USER
@@ -313,7 +312,12 @@ class CustomTokenObtainPairView(TokenObtainPairView):
         refresh_token = str(serializer.validated_data.get('refresh'))
         user_role = serializer.user.role  
 
-        res = Response({'message': 'Login successful', 'role': user_role}, status=status.HTTP_200_OK)
+        res = Response({
+            'message': 'Login successful',
+            'role': user_role,
+            'access_token': access_token,
+            'refresh_token': refresh_token
+        }, status=status.HTTP_200_OK)
 
         res.set_cookie(key='access_token', value=access_token, httponly=True, secure=False, samesite='Lax', max_age=3600, path='/')
         res.set_cookie(key='refresh_token', value=refresh_token, httponly=True, secure=False, samesite='Lax', max_age=86400, path='/')
