@@ -1,8 +1,11 @@
 import os
-import random
-import string
+import secrets
 import requests
 from django.core.mail import send_mail
+from django.conf import settings
+from django.http import JsonResponse
+from django.db import connection
+from .blacklist import blacklist_access_token, blacklist_refresh_token
 
 from rest_framework import status, permissions
 from rest_framework.response import Response
@@ -12,6 +15,14 @@ from rest_framework_simplejwt.tokens import UntypedToken
 
 from .models import AuthUser
 from .serializers import CustomTokenObtainPairSerializer, ChangePasswordSerializer
+
+def health_check(request):
+    """Liveness and readiness check for Auth Service database connectivity"""
+    try:
+        connection.ensure_connection()
+        return JsonResponse({"status": "healthy", "service": "auth_service", "database": "connected"}, status=200)
+    except Exception as e:
+        return JsonResponse({"status": "unhealthy", "service": "auth_service", "error": str(e)}, status=503)
 
 # ==========================================
 # DYNAMIC SERVICE ROUTING CONFIGURATION
@@ -313,10 +324,16 @@ class CustomTokenObtainPairView(TokenObtainPairView):
         refresh_token = str(serializer.validated_data.get('refresh'))
         user_role = serializer.user.role  
 
-        res = Response({'message': 'Login successful', 'role': user_role}, status=status.HTTP_200_OK)
+        res = Response({
+            'message': 'Login successful',
+            'role': user_role,
+            'access_token': access_token,
+            'refresh_token': refresh_token
+        }, status=status.HTTP_200_OK)
 
-        res.set_cookie(key='access_token', value=access_token, httponly=True, secure=False, samesite='Lax', max_age=3600, path='/')
-        res.set_cookie(key='refresh_token', value=refresh_token, httponly=True, secure=False, samesite='Lax', max_age=86400, path='/')
+        cookie_secure = not getattr(settings, 'DEBUG', True)
+        res.set_cookie(key='access_token', value=access_token, httponly=True, secure=cookie_secure, samesite='Lax', max_age=3600, path='/')
+        res.set_cookie(key='refresh_token', value=refresh_token, httponly=True, secure=cookie_secure, samesite='Lax', max_age=86400, path='/')
         
         return res
 
@@ -324,6 +341,23 @@ class LogoutView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def post(self, request):
+        # 1. Grab tokens from Cookies
+        access_token = request.COOKIES.get('access_token')
+        refresh_token = request.COOKIES.get('refresh_token')
+
+        # Fallback to authorization header if access_token cookie is missing
+        if not access_token:
+            auth_header = request.headers.get('Authorization')
+            if auth_header and auth_header.startswith('Bearer '):
+                access_token = auth_header.split(' ')[1]
+
+        # 2. Blacklist tokens in Redis
+        if access_token:
+            blacklist_access_token(access_token)
+        if refresh_token:
+            blacklist_refresh_token(refresh_token)
+
+        # 3. Clear cookies and return response
         response = Response({"message": "Logged out successfully"}, status=status.HTTP_200_OK)
         response.delete_cookie('access_token', path='/', samesite='Lax')
         response.delete_cookie('refresh_token', path='/', samesite='Lax')

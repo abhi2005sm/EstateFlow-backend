@@ -8,6 +8,16 @@ from django.db import transaction  # <--- NEW: Transaction support
 from django.utils import timezone
 from decimal import Decimal
 from django.shortcuts import get_object_or_404
+from django.http import JsonResponse
+from django.db import connection
+
+def health_check(request):
+    """Liveness and readiness check for User Service database connectivity"""
+    try:
+        connection.ensure_connection()
+        return JsonResponse({"status": "healthy", "service": "user_service", "database": "connected"}, status=200)
+    except Exception as e:
+        return JsonResponse({"status": "unhealthy", "service": "user_service", "error": str(e)}, status=503)
 
 from .models import Owner, Building, Tenant, Unit, Payment, MaintenanceRequest
 from .serializers import OwnerSerializer, BuildingSerializer, TenantSerializer, UnitSerializer, PaymentSerializer, MaintenanceRequestSerializer

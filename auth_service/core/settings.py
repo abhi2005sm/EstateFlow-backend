@@ -16,7 +16,7 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
 DEBUG = os.getenv("DEBUG", "False") == "True"
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 # ==========================================
 # APPLICATIONS
@@ -169,22 +169,26 @@ REST_FRAMEWORK = {
 # ==========================================
 # JWT
 # ==========================================
+from core.jwt_keys import load_keys
+
+JWT_PRIVATE_KEY, JWT_PUBLIC_KEY = load_keys()
 
 SIMPLE_JWT = {
     'ACCESS_TOKEN_LIFETIME': timedelta(minutes=60),
     'REFRESH_TOKEN_LIFETIME': timedelta(days=7),
 
-    'SIGNING_KEY': os.getenv(
-        'JWT_SECRET_KEY',
-        'shared-secret-key-123'
-    ),
+    'ALGORITHM': 'RS256',
+    'SIGNING_KEY': JWT_PRIVATE_KEY,
+    'VERIFYING_KEY': JWT_PUBLIC_KEY,
 
     'AUTH_HEADER_TYPES': ('Bearer',),
 }
 
+
 # ==========================================
 # EMAIL (SENDGRID CONFIGURATION)
 # ==========================================
+
 
 EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
 EMAIL_HOST = 'smtp.sendgrid.net'
@@ -199,3 +203,16 @@ EMAIL_HOST_PASSWORD = os.getenv("SENDGRID_API_KEY")
 
 # The email address you verified in SendGrid
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
+
+# ==========================================
+# REDIS CACHE CONFIGURATION
+# ==========================================
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/0'),
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        }
+    }
+}

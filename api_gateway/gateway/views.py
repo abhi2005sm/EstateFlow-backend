@@ -107,6 +107,12 @@ import os
 
 from django.http import JsonResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
+from django.core.cache import cache
+from django.conf import settings
+
+def health_check(request):
+    """Liveness and readiness probe for the Gateway itself"""
+    return JsonResponse({"status": "healthy", "service": "api_gateway"}, status=200)
 
 REGISTRY_PATH = os.path.join(
     os.path.dirname(os.path.dirname(__file__)),
@@ -116,7 +122,16 @@ REGISTRY_PATH = os.path.join(
 
 def load_registry():
     with open(REGISTRY_PATH, 'r') as f:
-        return json.load(f)['services']
+        services = json.load(f)['services']
+    
+    # Overwrite registry URLs with settings if defined (avoids routing to remote instances in local dev)
+    if hasattr(settings, 'AUTH_SERVICE_URL') and 'auth' in services:
+        services['auth']['url'] = settings.AUTH_SERVICE_URL.rstrip('/')
+    if hasattr(settings, 'USER_SERVICE_URL') and 'users' in services:
+        services['users']['url'] = settings.USER_SERVICE_URL.rstrip('/')
+        
+    return services
+
 
 
 def verify_token(token, auth_service_url):
@@ -139,6 +154,20 @@ def verify_token(token, auth_service_url):
 
 @csrf_exempt
 def proxy_view(request, path):
+    # ==========================================
+    # RATE LIMITING (100 requests/minute per IP)
+    # ==========================================
+    client_ip = request.META.get('HTTP_X_FORWARDED_FOR', request.META.get('REMOTE_ADDR', '127.0.0.1')).split(',')[0].strip()
+    rate_key = f"rate_limit_{client_ip}"
+    request_count = cache.get(rate_key, 0)
+    
+    if request_count >= 100:
+        return JsonResponse(
+            {'error': 'Rate limit exceeded. Please try again later.'},
+            status=429
+        )
+    cache.set(rate_key, request_count + 1, 60)
+
     print("\n===================================")
     print("NEW REQUEST RECEIVED")
     print("PATH:", path)
@@ -259,7 +288,10 @@ def proxy_view(request, path):
             else None
         )
 
-        for attempt in range(3):
+        upstream_timeout = int(os.getenv("GATEWAY_UPSTREAM_TIMEOUT", "10"))
+        upstream_retries = int(os.getenv("GATEWAY_UPSTREAM_RETRIES", "1"))
+
+        for attempt in range(upstream_retries):
             try:
                 response = requests.request(
                     method=request.method,
@@ -268,16 +300,16 @@ def proxy_view(request, path):
                     data=request_data,
                     params=request.GET,
                     cookies=request.COOKIES,
-                    timeout=90  # Accommodates 40-60 second spin-ups
+                    timeout=upstream_timeout
                 )
                 break
             except Exception as retry_error:
-                print(f"RETRY {attempt + 1} FAILED (Upstream service sleeping):", str(retry_error))
+                print(f"RETRY {attempt + 1} FAILED (Upstream service sleeping/unreachable):", str(retry_error))
 
         # Drop fallback error if upstream failed all allocation loops
         if response is None:
             return JsonResponse(
-                {'error': 'Upstream service unavailable or timed out during spin-up'},
+                {'error': 'Upstream service unavailable or timed out'},
                 status=502
             )
 
@@ -308,12 +340,13 @@ def proxy_view(request, path):
         # ==========================================
         # FORWARD COOKIES
         # ==========================================
+        cookie_secure = not getattr(settings, 'DEBUG', True)
         for cookie in response.cookies:
             django_response.set_cookie(
                 key=cookie.name,
                 value=cookie.value,
                 httponly=True,
-                secure=False,
+                secure=cookie_secure,
                 samesite='Lax',
                 path='/'
             )
