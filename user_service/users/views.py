@@ -8,6 +8,16 @@ from django.db import transaction  # <--- NEW: Transaction support
 from django.utils import timezone
 from decimal import Decimal
 from django.shortcuts import get_object_or_404
+from django.http import JsonResponse
+from django.db import connection
+
+def health_check(request):
+    """Liveness and readiness check for User Service database connectivity"""
+    try:
+        connection.ensure_connection()
+        return JsonResponse({"status": "healthy", "service": "user_service", "database": "connected"}, status=200)
+    except Exception as e:
+        return JsonResponse({"status": "unhealthy", "service": "user_service", "error": str(e)}, status=503)
 
 from .models import Owner, Building, Tenant, Unit, Payment, MaintenanceRequest, SecurityStaff, VisitorLog
 from .serializers import (
@@ -318,14 +328,9 @@ class OwnerDashboardView(APIView):
 class TenantListCreateView(generics.ListCreateAPIView):
     serializer_class = TenantSerializer
     permission_classes = [IsAuthenticated]
-    pagination_class = None
 
     def get_queryset(self):
-        if self.request.user.role == 'owner':
-            return Tenant.objects.filter(building__owner_id=self.request.user.id)
-        elif self.request.user.role == 'superadmin':
-            return Tenant.objects.all()
-        return Tenant.objects.filter(tenant_id=self.request.user.id)
+        return Tenant.objects.filter(building__owner_id=self.request.user.id)
     
     @transaction.atomic # <--- CRITICAL FIX: Locks the DB state during the dual-save
     def perform_create(self, serializer):

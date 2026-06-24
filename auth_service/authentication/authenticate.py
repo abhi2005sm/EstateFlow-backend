@@ -1,4 +1,6 @@
 from rest_framework_simplejwt.authentication import JWTAuthentication
+from rest_framework_simplejwt.exceptions import AuthenticationFailed
+from .blacklist import check_blacklist_status
 
 class CookieJWTAuthentication(JWTAuthentication):
     def authenticate(self, request):
@@ -18,6 +20,11 @@ class CookieJWTAuthentication(JWTAuthentication):
         if isinstance(raw_token, str):
             raw_token = raw_token.encode('utf-8')
 
-        # 4. Validate the token and return the user
+        # 4. Validate the token and check blacklist
         validated_token = self.get_validated_token(raw_token)
-        return self.get_user(validated_token), validated_token
+        
+        jti = validated_token.get('jti')
+        if jti and check_blacklist_status(jti):
+            raise AuthenticationFailed('Token has been revoked')
+
+        return self.get_user(validated_token), validated_token

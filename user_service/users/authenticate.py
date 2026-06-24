@@ -1,5 +1,6 @@
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import AuthenticationFailed
+from .blacklist import check_blacklist_status
 
 class StatelessUser:
     """
@@ -36,6 +37,11 @@ class CookieJWTAuthentication(JWTAuthentication):
             validated_token = self.get_validated_token(token)
         except Exception:
             raise AuthenticationFailed('Invalid or expired token')
+
+        # Check blacklist status
+        jti = validated_token.get('jti')
+        if jti and check_blacklist_status(jti):
+            raise AuthenticationFailed('Token has been revoked')
 
         # 3. THE FIX: Do not hit the database! 
         # We instantly return our in-memory StatelessUser instead.

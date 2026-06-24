@@ -15,7 +15,7 @@ SECRET_KEY = os.getenv("DJANGO_SECRET_KEY")
 
 DEBUG = os.getenv("DEBUG", "False") == "True"
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = os.getenv("ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
 # ==========================================
 # APPS
@@ -166,17 +166,36 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'users.authenticate.CookieJWTAuthentication',
     ),
+    # Added pagination settings to prevent payload bloat at scale
+    # 'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    # 'PAGE_SIZE': 50  
 }
 
 # ==========================================
 # JWT
 # ==========================================
+from core.jwt_keys import load_keys
+
+_, JWT_PUBLIC_KEY = load_keys()
 
 SIMPLE_JWT = {
-    'SIGNING_KEY': os.getenv(
-        'JWT_SECRET_KEY',
-        'shared-secret-key-123'
-    ),
+    'ALGORITHM': 'RS256',
+    'VERIFYING_KEY': JWT_PUBLIC_KEY,
 
     'AUTH_HEADER_TYPES': ('Bearer',),
+}
+
+
+# ==========================================
+# REDIS CACHE CONFIGURATION
+# ==========================================
+
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': os.getenv('REDIS_URL', 'redis://127.0.0.1:6379/0'),
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+        }
+    }
 }

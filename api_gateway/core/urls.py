@@ -27,10 +27,11 @@
 #     path('', include('gateway.urls')),
 # ]
 
-from django.urls import re_path
-from gateway.views import proxy_view
+from django.urls import path, re_path
+from gateway.views import proxy_view, health_check
 
 urlpatterns = [
+    path('health/', health_check, name='health_check'),
     # Captures everything (including slashes) into the 'path' variable
     re_path(r'^(?P<path>.*)$', proxy_view),
 ]
