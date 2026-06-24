@@ -322,9 +322,12 @@ class OwnerDashboardView(APIView):
 # TENANT MANAGEMENT VIEWS
 # ==========================================
 
-class TenantListCreateView(generics.CreateAPIView):
+class TenantListCreateView(generics.ListCreateAPIView):
     serializer_class = TenantSerializer
     permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return Tenant.objects.filter(building__owner_id=self.request.user.id)
     
     @transaction.atomic # <--- CRITICAL FIX: Locks the DB state during the dual-save
     def perform_create(self, serializer):

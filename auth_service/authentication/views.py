@@ -64,7 +64,8 @@ class RegisterView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+        import hashlib
+        password = hashlib.sha256(f"{email}-{settings.SECRET_KEY}".encode('utf-8')).hexdigest()[:12]
 
         # ==========================================
         # CREATE AUTH USER
@@ -189,7 +190,8 @@ class RegisterTenantView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        password = ''.join(random.choices(string.ascii_letters + string.digits, k=10))
+        import hashlib
+        password = hashlib.sha256(f"{email}-{settings.SECRET_KEY}".encode('utf-8')).hexdigest()[:12]
 
         # ==========================================
         # CREATE AUTH USER

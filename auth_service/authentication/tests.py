@@ -217,15 +217,19 @@ class JWTBlacklistAndRS256TestCase(TestCase):
         """Test that legacy HS256 tokens are still accepted during the rollout phase."""
         import jwt
         
+        from datetime import datetime, timezone, timedelta
+        future_exp = datetime.now(timezone.utc) + timedelta(hours=1)
         payload = {
             "user_id": self.user.id,
             "email": self.user.email,
             "role": self.user.role,
             "token_type": "access",
-            "jti": "legacy-hs256-jti-999"
+            "jti": "legacy-hs256-jti-999",
+            "exp": int(future_exp.timestamp())
         }
         # Sign using HS256 and the shared key
-        shared_secret = "shared-secret-key-123"
+        import os
+        shared_secret = os.getenv("JWT_SECRET_KEY", "shared-secret-key-123")
         legacy_token = jwt.encode(payload, shared_secret, algorithm="HS256")
         
         authenticator = CookieJWTAuthentication()

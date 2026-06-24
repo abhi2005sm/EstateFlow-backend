@@ -120,6 +120,8 @@ class Tenant(models.Model):
     # Add these below your existing fields in the Tenant model:
     is_active = models.BooleanField(default=True)
     past_unit_identifier = models.CharField(max_length=50, blank=True, null=True)
+    deposit_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    vacate_status = models.CharField(max_length=30, default="Active")
 
     def save(self, *args, **kwargs):
         # Check if this is a brand new tenant being created

@@ -29,7 +29,6 @@ class DualAlgorithmTokenBackend(TokenBackend):
                 payload,
                 key,
                 algorithm="RS256",
-                headers=self.jwk,
             )
         except Exception as e:
             raise TokenBackendError(f"Error encoding token using RS256: {str(e)}")

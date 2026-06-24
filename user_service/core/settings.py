@@ -158,8 +158,8 @@ REST_FRAMEWORK = {
         'users.authenticate.CookieJWTAuthentication',
     ),
     # Added pagination settings to prevent payload bloat at scale
-    'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
-    'PAGE_SIZE': 50  
+    # 'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
+    # 'PAGE_SIZE': 50  
 }
 
 # ==========================================
