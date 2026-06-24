@@ -19,8 +19,11 @@ def health_check(request):
     except Exception as e:
         return JsonResponse({"status": "unhealthy", "service": "user_service", "error": str(e)}, status=503)
 
-from .models import Owner, Building, Tenant, Unit, Payment, MaintenanceRequest
-from .serializers import OwnerSerializer, BuildingSerializer, TenantSerializer, UnitSerializer, PaymentSerializer, MaintenanceRequestSerializer
+from .models import Owner, Building, Tenant, Unit, Payment, MaintenanceRequest, SecurityStaff, VisitorLog
+from .serializers import (
+    OwnerSerializer, BuildingSerializer, TenantSerializer, UnitSerializer, 
+    PaymentSerializer, MaintenanceRequestSerializer, SecurityStaffSerializer, VisitorLogSerializer
+)
 
 # ==========================================
 # SUPER ADMIN VIEWS
@@ -623,7 +626,137 @@ class OwnerMaintenanceDetailView(generics.UpdateAPIView):
         if str(req.tenant.building.owner_id) != str(self.request.user.id):
             raise PermissionDenied("You do not own this building.")
             
-        new_status = self.request.data.get('status', req.status)
-        owner_reply = self.request.data.get('owner_reply', req.owner_reply)
-        
         serializer.save(status=new_status, owner_reply=owner_reply)
+
+# ==========================================
+# SECURITY STAFF & VISITOR LOG VIEWS
+# ==========================================
+
+class SecurityStaffListCreateView(generics.ListCreateAPIView):
+    serializer_class = SecurityStaffSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.role == 'owner':
+            return SecurityStaff.objects.filter(building__owner_id=user.id).order_by('-created_at')
+        elif user.role == 'security':
+            # Security staff checking their own profiles
+            return SecurityStaff.objects.filter(staff_id=user.id)
+        elif user.role == 'superadmin':
+            return SecurityStaff.objects.all().order_by('-created_at')
+        # Tenants might want to see staff on duty at their building
+        try:
+            tenant = Tenant.objects.get(tenant_id=user.id)
+            return SecurityStaff.objects.filter(building=tenant.building).order_by('-created_at')
+        except Tenant.DoesNotExist:
+            return SecurityStaff.objects.none()
+
+    def perform_create(self, serializer):
+        if self.request.user.role != 'owner':
+            raise PermissionDenied("Only owners can register security staff.")
+        
+        building_id = self.request.data.get('building')
+        building = get_object_or_404(Building, building_id=building_id)
+        if str(building.owner_id) != str(self.request.user.id):
+            raise PermissionDenied("You can only assign staff to your own buildings.")
+            
+        serializer.save(owner_id=self.request.user.id, building=building)
+
+
+class VisitorLogListCreateView(generics.ListCreateAPIView):
+    serializer_class = VisitorLogSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        user = self.request.user
+        if user.role == 'owner':
+            return VisitorLog.objects.filter(building__owner_id=user.id).order_by('-created_at')
+        elif user.role == 'tenant':
+            # Tenants see visitors for their unit or their specific tenant record
+            return VisitorLog.objects.filter(tenant_id=user.id).order_by('-created_at')
+        elif user.role == 'security':
+            # Security staff see visitors in the buildings they guard
+            try:
+                staff = SecurityStaff.objects.get(staff_id=user.id)
+                return VisitorLog.objects.filter(building=staff.building).order_by('-created_at')
+            except SecurityStaff.DoesNotExist:
+                # Fallback: if not registered in SecurityStaff profile, return all logs they created
+                return VisitorLog.objects.filter(security_staff_id=user.id).order_by('-created_at')
+        elif user.role == 'superadmin':
+            return VisitorLog.objects.all().order_by('-created_at')
+        return VisitorLog.objects.none()
+
+    def perform_create(self, serializer):
+        user = self.request.user
+        building_id = self.request.data.get('building')
+        
+        # If building_id is not supplied, try to auto-detect from user profile
+        building = None
+        tenant_obj = None
+        staff_obj = None
+
+        if user.role == 'tenant':
+            tenant_obj = get_object_or_404(Tenant, tenant_id=user.id)
+            building = tenant_obj.building
+        elif user.role == 'security':
+            try:
+                staff_obj = SecurityStaff.objects.get(staff_id=user.id)
+                building = staff_obj.building
+            except SecurityStaff.DoesNotExist:
+                pass
+
+        if not building and building_id:
+            building = get_object_or_404(Building, building_id=building_id)
+
+        if not building:
+            raise ValidationError("Building could not be determined for this visitor log.")
+
+        # If tenant target is supplied, look it up
+        tenant_id = self.request.data.get('tenant')
+        if tenant_id:
+            tenant_obj = get_object_or_404(Tenant, tenant_id=tenant_id)
+
+        # Set default status depending on who creates it:
+        # Tenants pre-approving: APPROVED
+        # Security staff logging: PENDING (needs approval)
+        status_val = 'APPROVED' if user.role == 'tenant' else 'PENDING'
+        status_val = self.request.data.get('status', status_val)
+
+        serializer.save(
+            building=building,
+            tenant=tenant_obj,
+            security_staff=staff_obj,
+            status=status_val
+        )
+
+
+class VisitorLogActionView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request, request_id):
+        visitor_log = get_object_or_404(VisitorLog, request_id=request_id)
+        
+        # Security check: Only the targeted tenant or building owner can approve/reject
+        user = request.user
+        is_authorized = False
+        
+        if user.role == 'owner' and str(visitor_log.building.owner_id) == str(user.id):
+            is_authorized = True
+        elif user.role == 'tenant' and visitor_log.tenant and str(visitor_log.tenant.tenant_id) == str(user.id):
+            is_authorized = True
+
+        if not is_authorized:
+            raise PermissionDenied("You do not have permission to approve/reject this visitor.")
+
+        action = request.data.get('action')
+        if action not in ['APPROVED', 'REJECTED', 'Approved', 'Rejected']:
+            raise ValidationError("Invalid action. Must be APPROVED or REJECTED.")
+
+        visitor_log.status = action.upper()
+        visitor_log.save()
+
+        return Response({
+            "message": f"Visitor request {action.lower()} successfully.",
+            "visitor_log": VisitorLogSerializer(visitor_log).data
+        }, status=status.HTTP_200_OK)

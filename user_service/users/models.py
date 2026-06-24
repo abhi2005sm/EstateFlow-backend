@@ -91,6 +91,7 @@ class Tenant(models.Model):
     OCCUPANCY_CHOICES = (('Rent', 'Rent'), ('Lease', 'Lease')) 
     TENANT_TYPES = (('Bachelor', 'Bachelor'), ('Spinster', 'Spinster'), ('Family', 'Family'), ('Office', 'Office'))
     DIET_CHOICES = (('Veg', 'Veg'), ('Non-Veg', 'Non-Veg'), ('Any', 'Any'))
+    VACATE_STATUS_CHOICES = (('Active', 'Active'), ('Pending Confirmation', 'Pending Confirmation'), ('Vacated', 'Vacated'))
 
     tenant_id = models.IntegerField(primary_key=True) 
     email = models.EmailField(unique=True, null=True, blank=True)
@@ -116,6 +117,8 @@ class Tenant(models.Model):
     rent_status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='Unpaid')
     rent_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
     due_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    deposit_amount = models.DecimalField(max_digits=10, decimal_places=2, default=0.00)
+    vacate_status = models.CharField(max_length=30, choices=VACATE_STATUS_CHOICES, default='Active')
 
     # Add these below your existing fields in the Tenant model:
     is_active = models.BooleanField(default=True)
@@ -186,3 +189,46 @@ class MaintenanceRequest(models.Model):
 
     def __str__(self):
         return f"{self.tenant.name} - {self.issue_title} ({self.status})"
+
+class SecurityStaff(models.Model):
+    SHIFT_CHOICES = (
+        ('Morning', 'Morning'),
+        ('Evening', 'Evening'),
+        ('Night', 'Night'),
+        ('24/7', '24/7'),
+    )
+    staff_id = models.BigAutoField(primary_key=True)
+    owner_id = models.IntegerField()
+    building = models.ForeignKey(Building, on_delete=models.CASCADE, related_name='security_staff')
+    name = models.CharField(max_length=255)
+    phone = models.CharField(max_length=20, blank=True, null=True)
+    shift = models.CharField(max_length=20, choices=SHIFT_CHOICES, default='Morning')
+    shift_start = models.TimeField(blank=True, null=True)
+    shift_end = models.TimeField(blank=True, null=True)
+    is_on_duty = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.name} - {self.shift} ({self.building.name})"
+
+class VisitorLog(models.Model):
+    STATUS_CHOICES = (
+        ('Pending', 'Pending'),
+        ('PENDING', 'PENDING'),
+        ('APPROVED', 'APPROVED'),
+        ('REJECTED', 'REJECTED'),
+    )
+    request_id = models.BigAutoField(primary_key=True)
+    building = models.ForeignKey(Building, on_delete=models.CASCADE, related_name='visitor_logs')
+    security_staff = models.ForeignKey(SecurityStaff, on_delete=models.SET_NULL, null=True, blank=True, related_name='visitor_logs')
+    tenant = models.ForeignKey(Tenant, on_delete=models.CASCADE, null=True, blank=True, related_name='visitor_logs')
+    visitor_name = models.CharField(max_length=255)
+    visitor_phone = models.CharField(max_length=20, blank=True, null=True)
+    purpose = models.CharField(max_length=255, blank=True, null=True)
+    unit = models.CharField(max_length=50, blank=True, null=True)
+    tenant_name = models.CharField(max_length=255, blank=True, null=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='Pending')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.visitor_name} -> {self.tenant_name} ({self.status})"

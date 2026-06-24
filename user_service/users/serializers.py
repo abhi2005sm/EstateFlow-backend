@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import Owner, Building, Tenant, Unit, Payment
+from .models import Owner, Building, Tenant, Unit, Payment, SecurityStaff, VisitorLog
 from .models import MaintenanceRequest
 
 # class OwnerSerializer(serializers.ModelSerializer):
@@ -133,3 +133,18 @@ class MaintenanceRequestSerializer(serializers.ModelSerializer):
         model = MaintenanceRequest
         fields = '__all__'
         read_only_fields = ['tenant', 'status', 'owner_reply'] # Tenants shouldn't edit these directly on creation
+
+class SecurityStaffSerializer(serializers.ModelSerializer):
+    building_name = serializers.CharField(source='building.name', read_only=True)
+
+    class Meta:
+        model = SecurityStaff
+        fields = '__all__'
+
+class VisitorLogSerializer(serializers.ModelSerializer):
+    building_name = serializers.CharField(source='building.name', read_only=True)
+    tenant_name_display = serializers.CharField(source='tenant.name', read_only=True)
+
+    class Meta:
+        model = VisitorLog
+        fields = '__all__'
